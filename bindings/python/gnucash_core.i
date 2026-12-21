@@ -326,6 +326,31 @@ static const GncGUID * gncEntryGetGUID(GncEntry *x);
 
 %include <qoflog.h>
 
+%inline %{
+/* Forward a Python log message to the native GnuCash logger. */
+static void gnc_python_log(QofLogModule domain, QofLogLevel level,
+                           const char *message)
+{
+    if (!domain || !message)
+        return;
+
+    /* Restrict this interface to non-fatal QOF log levels. */
+    switch (level)
+    {
+    case QOF_LOG_ERROR:
+    case QOF_LOG_WARNING:
+    case QOF_LOG_MESSAGE:
+    case QOF_LOG_INFO:
+    case QOF_LOG_DEBUG:
+        if (qof_log_check(domain, level))
+            g_log(domain, (GLogLevelFlags)level, "%s", message);
+        break;
+    default:
+        break;
+    }
+}
+%}
+
 %init %{
 gnc_environment_setup();
 qof_log_init();
