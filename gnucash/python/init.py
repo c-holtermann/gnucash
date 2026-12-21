@@ -17,16 +17,17 @@ if gnc_prefs_is_extra_enabled():
     print("\n" + "The following string should appear translated in your preferred language:" + "\n")
     print("\n" + _("Welcome to GnuCash") +"\n")
 
-# Importing the console class causes SIGTTOU to be thrown if GnuCash is
-# started in the background.  This causes a hang if it is not handled, 
-# so ignore it for the duration
+# Retain the background-start workaround on platforms that define SIGTTOU.
+# Always restore the previous handler, even if the import fails.
 import signal
-old_sigttou = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
-
-import pycons.console as cons
-
-# Restore the SIGTTOU handler
-signal.signal(signal.SIGTTOU, old_sigttou)
+if hasattr(signal, "SIGTTOU"):
+    old_sigttou = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+    try:
+        import pycons.console as cons
+    finally:
+        signal.signal(signal.SIGTTOU, old_sigttou)
+else:
+    import pycons.console as cons
 
 # output debug information if gnucash has been started with
 # gnucash --debug --extra
@@ -52,7 +53,7 @@ if gnc_prefs_is_extra_enabled() and gnc_prefs_is_debugging_enabled():
 class Console (cons.Console):
     """ GTK python console """
 
-    def __init__(self, argv=[], shelltype='python', banner=[],
+    def __init__(self, argv=None, shelltype='python', banner=None,
                  filename=None, size=100, user_local_ns=None, user_global_ns=None):
         cons.Console.__init__(self, argv, shelltype, banner, filename, size,
                         user_local_ns=user_local_ns, user_global_ns=user_global_ns)
@@ -63,7 +64,6 @@ class Console (cons.Console):
         self.callbacks = []
         self.last_figure = None
         self.active_canvas = None
-        self.view.connect ('key-press-event', self.key_press_event)
         self.view.connect ('button-press-event', self.button_press_event)
         self.view.connect ('scroll-event', self.scroll_event)
 
@@ -100,28 +100,45 @@ class Console (cons.Console):
     def quit (self):
         """ quit """
 
-        self.write("\n" + _("Have a nice day!") + "\n")
         return super(Console, self).quit()
 
 
-# Change this to "if True:" to switch on a python console at gnucash
-# startup:
-if False:
-    banner_style = 'title'
+_console_window = None
+
+
+def open_console():
+    """Open or present the Python console in the existing GTK main loop."""
+    global _console_window
+    if _console_window is not None:
+        _console_window.present()
+        return _console_window
+
     # TRANSLATORS: %s is the name of the Python programming language
     banner = _("Welcome to GnuCash %s Shell") % "Python"
-    console = Console(argv = [], banner = [[banner, banner_style]], size = 100)
+    console = Console(banner=[[banner + "\n", 'title']],
+                      user_global_ns=globals())
 
-    window = Gtk.Window(type = Gtk.WindowType.TOPLEVEL)
+    window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    window.set_title(banner)
     window.set_position(Gtk.WindowPosition.CENTER)
-    window.set_default_size(800,600)
+    window.set_default_size(800, 600)
     window.set_border_width(0)
-
-    console = Console(argv = [], banner = [[banner, banner_style]],
-                            size = 100, user_local_ns=locals(), user_global_ns=globals())
-
-    window.connect('destroy-event', console.quit_event)
     window.connect('delete-event', console.quit_event)
-    window.add (console)
+
+    def console_destroyed(widget):
+        global _console_window
+        if _console_window is widget:
+            _console_window = None
+
+    window.connect('destroy', console_destroyed)
+    window.add(console)
+    _console_window = window
     window.show_all()
     console.grab_focus()
+    return window
+
+
+# Opt in to the console without editing the installed init.py. Python
+# initialization otherwise runs as before, allowing external loaders.
+if os.environ.get("GNUCASH_PYTHON_SHELL") == "1":
+    open_console()

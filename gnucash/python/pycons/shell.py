@@ -26,148 +26,89 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+import builtins
+import code
 import os
-import sys
 import re
 import rlcompleter
-import traceback
-import tempfile
-
-if not hasattr(sys, 'ps1'): sys.ps1 = '>>> '
-if not hasattr(sys, 'ps2'): sys.ps2 = '... '
+import sys
 
 
 class Shell:
-    """ """
+    """Interactive Python interpreter with a shared REPL namespace."""
 
-    def __init__(self, ns_globals={}, ns_locals={}):
-        """ """
+    def __init__(self, ns_globals=None, ns_locals=None):
+        # A REPL needs one namespace so that functions defined by the user
+        # can see variables and imports defined in previous commands.
+        if ns_globals is None:
+            ns_globals = ns_locals if ns_locals is not None else {}
+        elif ns_locals is not None and ns_locals is not ns_globals:
+            ns_globals.update(ns_locals)
+        self.globals = self.locals = ns_globals
+        self.interpreter = code.InteractiveConsole(ns_globals)
+        self.completer = rlcompleter.Completer(ns_globals)
+        self.prompt = self.primary_prompt
 
-        self.completer = rlcompleter.Completer (ns_globals)
-        self.command = ''
-        self.globals = ns_globals
-        self.locals = ns_locals
-        self.complete_sep = re.compile(r'[\s\{\}\[\]\(\)]')
-        self.prompt = sys.ps1
+    @property
+    def primary_prompt(self):
+        return getattr(sys, 'ps1', '>>> ')
 
+    @property
+    def continuation_prompt(self):
+        return getattr(sys, 'ps2', '... ')
 
     def namespace(self):
         return self.globals
 
-    def is_balanced (self, line):
-        """ Checks line balance for brace, bracket, parentheses and string quote
-
-        This helper function checks for the balance of brace, bracket,
-        parentheses and string quote. Any unbalanced line means to wait until
-        some other lines are fed to the console.
-        """
-        
-        s = line
-        s = list(filter(lambda x: x in '()[]{}"\'', s))
-        # s = s.replace ("'''", "'")
-        # s = s.replace ('"""', '"')
-        instring = False
-        brackets = {'(':')', '[':']', '{':'}', '"':'"', '\'':'\''}
-        stack = []
-        while len(s):
-            if not instring:
-                if s[0] in ')]}':
-                    if stack and brackets[stack[-1]] == s[0]:
-                        del stack[-1]
-                    else:
-                        return False
-                elif s[0] in '"\'':
-                    if stack and brackets[stack[-1]] == s[0]:
-                        del stack[-1]
-                        instring = False
-                    else:
-                        stack.append(s[0])
-                        instring = True
-                else:
-                    stack.append(s[0])
-            else:
-                if s[0] in '"\'' and stack and brackets[stack[-1]] == s[0]:
-                    del stack[-1]
-                    instring = False
-            s = s[1:]
-        return len(stack) == 0
-        
-
     def complete(self, line):
-        split_line = self.complete_sep.split(line)
+        match = re.search(r'[\w.]+$', line)
+        if not match:
+            return line, []
+        token = match.group()
         possibilities = []
-        i = 0
-        c = self.completer.complete (split_line[-1], i)
-        while c:
-            possibilities.append(c)
-            i = i+1
-            c = self.completer.complete (split_line[-1], i)
+        index = 0
+        while True:
+            candidate = self.completer.complete(token, index)
+            if candidate is None:
+                break
+            possibilities.append(candidate)
+            index += 1
         if possibilities:
-            common_prefix = os.path.commonprefix (possibilities)
-            completed = line[:-len(split_line[-1])]+common_prefix
-        else:
-            completed = line
-        return completed, possibilities
+            return line[:match.start()] + os.path.commonprefix(possibilities), possibilities
+        return line, []
 
+    def reset(self):
+        self.interpreter.resetbuffer()
+        self.prompt = self.primary_prompt
 
-    def eval (self, console):
+    def eval(self, console):
         line = console.last_line()
-        console.write ('\n')
-        if line == '':
-            self.execute (console)
-            self.command = ''
-            self.prompt = sys.ps1
-            console.prompt('prompt')
-            return
-        self.command = self.command + line + '\n'
-        if not self.is_balanced (self.command):
-            self.prompt = sys.ps2
-            console.prompt('prompt')
-            return
-        line = line.rstrip()
-        if len(line) > 0:
-            if line[-1] == ':' or line[-1] == '\\' or line[0] in ' \11':
-                self.prompt = sys.ps2
-                console.prompt('prompt')
-                return
-        self.execute (console)
-        self.command = ''
-        self.prompt = sys.ps1
-        console.prompt('prompt')
+        console.write('\n')
+        # Python's default displayhook writes to builtins._, which may be
+        # GnuCash's gettext function. Preserve it in the host interpreter.
+        original_hook = sys.displayhook
 
-
-    def execute (self, console):
-        if not self.command:
-            return
-        try:
+        def displayhook(value):
+            marker = object()
+            saved = getattr(builtins, '_', marker)
             try:
-                r = eval (self.command, self.globals, self.locals)
-                if r is not None:
-                    # System output (if any)
-                    while True:
-                        try:
-                            buf = os.read(console.piperead, 256)
-                        except:
-                            break
-                        else:
-                            console.write (buf, 'output')
-                            if len(buf) < 256: break
-                    # Command output
-                    print(repr(r))
-            except SyntaxError:
-                exec(str(self.command), self.globals)
-        except:
-            if hasattr (sys, 'last_type') and sys.last_type == SystemExit:
-                console.quit()
-            elif hasattr (sys, 'exc_type') and sys.exc_type == SystemExit:
-                console.quit()
-            else:
-                try:
-                    tb = sys.exc_info()[2]
-                    if tb:
-                        tb=tb.tb_next
-                    traceback.print_exception(sys.exc_info()[0], sys.exc_info()[1], tb)
-                except:
-                    sys.stderr, console.stderr = console.stderr, sys.stderr
-                    traceback.print_exc()
+                original_hook(value)
+            finally:
+                if saved is marker:
+                    vars(builtins).pop('_', None)
+                else:
+                    builtins._ = saved
 
+        try:
+            sys.displayhook = displayhook
+            more = self.interpreter.push(line)
+        except SystemExit:
+            # Exiting the embedded console must not exit GnuCash.
+            self.reset()
+            console.quit()
+            return
+        finally:
+            sys.displayhook = original_hook
+        self.prompt = self.continuation_prompt if more else self.primary_prompt
+        if not console.do_quit:
+            console.prompt('prompt')

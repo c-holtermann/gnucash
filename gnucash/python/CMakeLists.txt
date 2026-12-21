@@ -34,9 +34,15 @@ endif()
   foreach(py_file ${pycons_DATA} init.py)
       configure_file(${py_file} ${CMAKE_BINARY_DIR}/share/gnucash/python/${py_file} COPYONLY)
   endforeach()
+
+  add_test(NAME pycons-shell
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shell.py)
+  add_test(NAME pycons-console
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_console.py)
 endif()
 
 set_local_dist(pycons_DIST ${pycons_DATA})
-set_local_dist(python_DIST_local CMakeLists.txt gncmod-python.c init.py)
+set_local_dist(python_DIST_local CMakeLists.txt gncmod-python.c init.py
+  tests/test_shell.py tests/test_console.py)
 set(python_DIST ${python_DIST_local} ${pycons_DIST} PARENT_SCOPE)
 
