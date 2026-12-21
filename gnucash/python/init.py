@@ -106,24 +106,18 @@ class Console (cons.Console):
 
 # Change this to "if True:" to switch on a python console at gnucash
 # startup:
-# shelltype can either be "python" or "ipython" (the latter is not yet fully functional)
 if False:
-    shelltype = "python"
-    if shelltype=="python":
-        shelltypeName = "Python"
-    else:
-        shelltypeName = "IPython"
     banner_style = 'title'
-    # TRANSLATORS: %s is either Python or IPython
-    banner = _("Welcome to GnuCash %s Shell") % shelltypeName
-    console = Console(argv = [], shelltype = shelltype, banner = [[banner, banner_style]], size = 100)
+    # TRANSLATORS: %s is the name of the Python programming language
+    banner = _("Welcome to GnuCash %s Shell") % "Python"
+    console = Console(argv = [], banner = [[banner, banner_style]], size = 100)
 
     window = Gtk.Window(type = Gtk.WindowType.TOPLEVEL)
     window.set_position(Gtk.WindowPosition.CENTER)
     window.set_default_size(800,600)
     window.set_border_width(0)
 
-    console = Console(argv = [], shelltype = shelltype, banner = [[banner, banner_style]],
+    console = Console(argv = [], banner = [[banner, banner_style]],
                             size = 100, user_local_ns=locals(), user_global_ns=globals())
 
     window.connect('destroy-event', console.quit_event)

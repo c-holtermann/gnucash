@@ -26,16 +26,16 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-""" Interactive Python/IPython/Pylab console
+""" Interactive Python/Pylab console
 
-This console implements a python (or ipython) shell within a GTK window and
+This console implements a Python shell within a GTK window and
 handles python stdin/stderr/stdout redirection and system wide stdout/stderr
 redirection (using a pipe), provides history based on the GNU readline package
 and automatic completion. It is also able to display matplotlib figures
 inline. Each call to the show functions actually produces a FigureCanvasGTKAgg
 that is inserted within the console.
 
-Usage: ./pycons [--ipython] [--pylab] [--toolbar] file
+Usage: ./pycons [--pylab] [--toolbar] file
 
 You can refresh all active figures by calling the refresh() method and replot
 the last figures using the replot() method. You can also zoom(), pan(), home(),
@@ -67,12 +67,6 @@ try:
     from matplotlib._pylab_helpers import Gcf
 except:
     pylab_available = False
-
-ipython_available = True
-try:
-    import IPython
-except:
-    ipython_available = False
 
 try:
     from functools import partial
@@ -320,15 +314,8 @@ class Console (cons.Console):
 
 if __name__ == "__main__":
     from optparse import OptionParser
-    try:
-        import IPython
-    except:
-        pass
-
     usage = "Usage: %pycons [options] file"
     parser = OptionParser(usage=usage, version="%prog 1.0")
-    parser.add_option("", "--ipython", action="store_true", dest="ipython",
-                      help="Use IPython as shell (if available)")
     parser.add_option("", "--pylab",   action="store_true", dest="pylab",
                       help="Use Pylab integration (if available)")
     parser.add_option("", "--toolbar",  action="store_true", dest="toolbar",
@@ -338,10 +325,6 @@ if __name__ == "__main__":
     filename = os.path.expanduser("~/.pyhistory")
     p = 'Python %s' % sys.version.split(' ')[0]
     l = 'matplotlib %s' % matplotlib.__version__
-    shelltype = 'python'
-    if (options.ipython and ipython_available) is True:
-        p = 'IPython %s' % IPython.__version__
-        shelltype = 'ipython'
     if not pylab_available or not options.pylab:
         banner = [
             ['GTK Python console\n', 'title'],
@@ -356,7 +339,7 @@ if __name__ == "__main__":
             [' Extra commands: "replot", "refresh", "pan", "zoom", "back", "forward", "home"\n',
              'subtitle']
             ]
-    console = Console(argv=args, shelltype=shelltype,
+    console = Console(argv=args,
                       banner=banner, filename=filename, size=100)
     if options.toolbar:
         console.use_toolbar = True

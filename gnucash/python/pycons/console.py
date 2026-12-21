@@ -37,10 +37,7 @@ from gi.repository import GObject
 from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import Pango
-import io
 import pycons.shell as shell
-try:    import pycons.ishell as ishell
-except: pass
 
 ansi_colors =  {'0;30': '#2E3436',
                 '0;31': '#CC0000',
@@ -130,6 +127,9 @@ class Console (Gtk.ScrolledWindow):
 
         """ Console interface building + initialization"""
 
+        if shelltype != "python":
+            raise ValueError("Only the Python shell is supported")
+
         # GTK interface
         self.do_quit = False
         GObject.GObject.__init__(self)
@@ -182,20 +182,13 @@ class Console (Gtk.ScrolledWindow):
         # Console stuff
         self.argv = argv
         self.history_init(filename, size)
-        self.cout = io.StringIO()
-        self.cout.truncate(0)
 
         if not user_local_ns:
             user_local_ns = locals()
         if not user_global_ns:
             user_global_ns = globals()
 
-        if shelltype=='ipython':
-            self.shell = ishell.Shell(argv,user_local_ns, user_global_ns,
-                                cout=self.cout, cerr=self.cout,
-                                input_func=self.raw_input)
-        else:
-            self.shell = shell.Shell(user_local_ns,user_global_ns)
+        self.shell = shell.Shell(user_local_ns,user_global_ns)
         self.interrupt = False
         self.input_mode = False
         self.input = None
@@ -210,7 +203,6 @@ class Console (Gtk.ScrolledWindow):
         self.piperead  = os.open (self.fifoname, os.O_RDONLY | os.O_NONBLOCK)
         self.pipewrite = os.open (self.fifoname, os.O_WRONLY | os.O_NONBLOCK)
         self.shell.eval(self)
-        self.cout.truncate(0)
 
     def history_init(self, filename, size):
         self.history_file = filename

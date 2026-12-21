@@ -3,7 +3,6 @@ set(gncmod_python_SOURCES gncmod-python.c)
 set(pycons_DATA
   pycons/__init__.py
   pycons/console.py
-  pycons/ishell.py
   pycons/pycons
   pycons/setup.py
   pycons/shell.py

@@ -30,7 +30,7 @@ from distutils.core import setup
 
 setup(name='PyCons',
       version='1.0.1',
-      description='IPython/Python/Pylab GTK Console',
+      description='Python/Pylab GTK Console',
       author='Nicolas Rougier',
       author_email='Nicolas.Rougier@loria.fr',
       url='http://www.loria.fr/~rougier/pycons.html [DEAD LINK]',
