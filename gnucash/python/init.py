@@ -3,6 +3,7 @@ from gnucash import *
 from gnucash import _sw_app_utils
 from gnucash import _sw_core_utils
 from gnucash._sw_core_utils import gnc_prefs_is_extra_enabled, gnc_prefs_is_debugging_enabled
+from gnucash import qoflog
 from gi import require_version
 require_version('Gtk', '3.0')
 from gi.repository import Gtk
@@ -13,9 +14,9 @@ sys.path.append(os.path.dirname(__file__))
 # output file location if gnucash has been started with
 # gnucash --extra
 if gnc_prefs_is_extra_enabled():
-    print("Python shell init file: %s" % (__file__))
-    print("\n" + "The following string should appear translated in your preferred language:" + "\n")
-    print("\n" + _("Welcome to GnuCash") +"\n")
+    qoflog.debug("Python shell init file: %s", __file__)
+    qoflog.debug("\n" + "The following string should appear translated in your preferred language:" + "\n")
+    qoflog.debug("\n" + _("Welcome to GnuCash") +"\n")
 
 # Importing the console class causes SIGTTOU to be thrown if GnuCash is
 # started in the background.  This causes a hang if it is not handled, 
@@ -31,15 +32,15 @@ signal.signal(signal.SIGTTOU, old_sigttou)
 # output debug information if gnucash has been started with
 # gnucash --debug --extra
 if gnc_prefs_is_extra_enabled() and gnc_prefs_is_debugging_enabled():
-    print("Hello from python!\n")
-    print("sys.modules.keys(): ", sys.modules.keys(), "\n")
-    print("dir(_sw_app_utils): ", dir(_sw_app_utils), "\n")
+    qoflog.debug("Hello from python!\n")
+    qoflog.debug("sys.modules.keys():  %s \n", sys.modules.keys())
+    qoflog.debug("dir(_sw_app_utils):  %s \n", dir(_sw_app_utils))
 
     #session = app_utils.gnc_get_current_session()
     #root account can later on be accessed by session.get_book().get_root_account()
 
    #print("test", dir(root), root.__class__)
-    print("dir(gnucash_core_c): ", dir(gnucash_core_c))
+    qoflog.debug("dir(gnucash_core_c):  %s", dir(gnucash_core_c))
 
    #acct = Account(instance = root)
 
