@@ -138,7 +138,7 @@ def open_console():
     return window
 
 
-# Opt in to the console without editing the installed init.py. Python
-# initialization otherwise runs as before, allowing external loaders.
-if os.environ.get("GNUCASH_PYTHON_SHELL") == "1":
+# For development, change this to "if True:" to open the console at startup.
+# Python initialization otherwise runs as before.
+if False:
     open_console()
