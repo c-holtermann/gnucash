@@ -26,12 +26,55 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+import __future__
+import ast
 import builtins
 import code
 import os
 import re
 import rlcompleter
 import sys
+
+
+class BlockConsole(code.InteractiveConsole):
+    """Keep normal REPL input, and accept a pasted block of Python code."""
+
+    def resetbuffer(self):
+        super().resetbuffer()
+        self.block_mode = False
+
+    def push(self, line):
+        if '\n' in line or '\r' in line:
+            self.block_mode = True
+        return super().push(line)
+
+    def runsource(self, source, filename='<input>', symbol='single'):
+        if not self.block_mode:
+            return super().runsource(source, filename, symbol)
+
+        try:
+            # The standard compiler checks completeness and remembers
+            # __future__ imports, just as for individual REPL commands.
+            compiled = self.compile(source, filename, 'exec')
+            if compiled is None:
+                return True
+
+            # Parse a suite, but compile its statements in interactive
+            # mode so expressions still use the REPL displayhook.
+            future_flags = 0
+            for name in __future__.all_feature_names:
+                future_flags |= getattr(__future__, name).compiler_flag
+            flags = compiled.co_flags & future_flags
+            tree = compile(source, filename, 'exec',
+                           flags | ast.PyCF_ONLY_AST, dont_inherit=True)
+            compiled = compile(ast.Interactive(body=tree.body), filename,
+                               'single', flags, dont_inherit=True)
+        except (OverflowError, SyntaxError, ValueError):
+            self.showsyntaxerror(filename)
+            return False
+
+        self.runcode(compiled)
+        return False
 
 
 class Shell:
@@ -45,7 +88,7 @@ class Shell:
         elif ns_locals is not None and ns_locals is not ns_globals:
             ns_globals.update(ns_locals)
         self.globals = self.locals = ns_globals
-        self.interpreter = code.InteractiveConsole(ns_globals)
+        self.interpreter = BlockConsole(ns_globals)
         self.completer = rlcompleter.Completer(ns_globals)
         self.prompt = self.primary_prompt
 
@@ -87,6 +130,7 @@ class Shell:
         # Python's default displayhook writes to builtins._, which may be
         # GnuCash's gettext function. Preserve it in the host interpreter.
         original_hook = sys.displayhook
+        original_exception_hook = sys.excepthook
 
         def displayhook(value):
             marker = object()
@@ -101,6 +145,9 @@ class Shell:
 
         try:
             sys.displayhook = displayhook
+            # Report interpreter errors in the console with the standard
+            # REPL formatting, not the host application's exception hook.
+            sys.excepthook = sys.__excepthook__
             more = self.interpreter.push(line)
         except SystemExit:
             # Exiting the embedded console must not exit GnuCash.
@@ -109,6 +156,7 @@ class Shell:
             return
         finally:
             sys.displayhook = original_hook
+            sys.excepthook = original_exception_hook
         self.prompt = self.continuation_prompt if more else self.primary_prompt
         if not console.do_quit:
             console.prompt('prompt')

@@ -99,6 +99,11 @@ class GtkTests(unittest.TestCase):
         self.assertIn('ZeroDivisionError', self.contents())
         self.assertTrue(self.contents().endswith(self.console.shell.primary_prompt))
 
+    def test_pasted_block(self):
+        self.enter('def hello(name):\n    return f"Hello {name}"\n\nhello("GnuCash")')
+        self.assertIn("'Hello GnuCash'\n", self.contents())
+        self.assertTrue(self.contents().endswith(self.console.shell.primary_prompt))
+
     def test_exit_destroys_only_console_window(self):
         self.enter('raise SystemExit')
         self.assertTrue(self.console.do_quit)
