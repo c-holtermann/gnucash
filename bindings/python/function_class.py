@@ -118,18 +118,18 @@ class ClassFromFunctions(object):
                 **process_dict_convert_to_instance(meth_func_kargs)
             )
 
-        # A statically declared method can provide documentation for its wrapper.
+        # A statically declared method can provide metadata for its wrapper.
         previous = cls.__dict__.get(method_name)
         if isinstance(previous, type(method_function)):
             if previous.__qualname__ == f"{cls.__qualname__}.{method_name}":
-                doc_name = f"_doc_{method_name}"
-                if doc_name not in cls.__dict__:
-                    previous.__name__ = doc_name
-                    previous.__qualname__ = f"{cls.__qualname__}.{doc_name}"
-                    setattr(cls, doc_name, previous)
-            if previous.__doc__:
-                method_function.__doc__ = _merge_docstrings(
-                    previous.__doc__, method_function.__doc__)
+                declared_name = f"_declared_method_{method_name}"
+                if declared_name not in cls.__dict__:
+                    previous.__name__ = declared_name
+                    previous.__qualname__ = f"{cls.__qualname__}.{declared_name}"
+                    setattr(cls, declared_name, previous)
+                _apply_declared_method_metadata(method_function, previous)
+            else:
+                _preserve_method_metadata(method_function, previous)
 
         setattr(cls, method_name, method_function)
         setattr(method_function, "__name__", method_name)
@@ -255,6 +255,25 @@ def _merge_docstrings(first, second):
         return first or None
     return "\n\n".join(doc for doc in (first, second) if doc) or None
 
+def _apply_declared_method_metadata(generated_method, declared_method):
+    """Apply declared API metadata and retain the generated wrapper metadata."""
+    from inspect import signature
+
+    generated_method._generated_signature = signature(generated_method)
+    generated_method._generated_docstring = generated_method.__doc__
+    generated_method.__signature__ = signature(declared_method)
+    generated_method.__doc__ = _merge_docstrings(
+        declared_method.__doc__, generated_method.__doc__)
+
+
+def _preserve_method_metadata(target, source):
+    """Preserve effective and generated metadata when wrapping a method."""
+    target.__doc__ = _merge_docstrings(source.__doc__, target.__doc__)
+    for name in ("__signature__", "_generated_signature", "_generated_docstring"):
+        if hasattr(source, name):
+            setattr(target, name, getattr(source, name))
+
+
 def method_function_returns_instance(method_function, cls):
     """A function decorator that is used to decorate method functions that
     return instance data, to return instances instead.
@@ -270,16 +289,14 @@ def method_function_returns_instance(method_function, cls):
         else:
             return cls( **kargs_cls )
 
-    new_function.__doc__ = _merge_docstrings(
-        method_function.__doc__, new_function.__doc__)
+    _preserve_method_metadata(new_function, method_function)
     return new_function
 
 def method_function_returns_instance_list(method_function, cls):
     def new_function(*args, **kargs):
         return [ cls( **{INSTANCE_ARGUMENT: item} )
                  for item in method_function(*args, **kargs) ]
-    new_function.__doc__ = _merge_docstrings(
-        method_function.__doc__, new_function.__doc__)
+    _preserve_method_metadata(new_function, method_function)
     return new_function
 
 def methods_return_instance_lists(cls, function_dict):

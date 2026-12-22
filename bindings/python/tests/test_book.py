@@ -10,7 +10,8 @@ class BookSession(TestCase):
         self.currency = self.table.lookup('CURRENCY', 'EUR')
 
 class TestBook(BookSession):
-    def test_dynamic_method_docstrings(self):
+    def test_dynamic_method_metadata(self):
+        from inspect import cleandoc, signature
         from gnucash.gnucash_core import GncCommodityTable, GncPriceDB
 
         book_class = type(self.book)
@@ -22,6 +23,15 @@ class TestBook(BookSession):
                       book_class.get_table.__doc__)
         self.assertIn("Return the book's price database (GncPriceDB).",
                       book_class.get_price_db.__doc__)
+        for name in ("set_root_account", "get_root_account", "get_table", "get_price_db"):
+            with self.subTest(method=name):
+                method = getattr(book_class, name)
+                declared = getattr(book_class, f"_declared_method_{name}")
+                self.assertEqual(signature(method), signature(declared))
+                self.assertNotEqual(method._generated_signature, signature(method))
+                self.assertIn(cleandoc(method._generated_docstring), method.__doc__)
+        self.assertEqual(str(signature(self.book.set_root_account)), "(account)")
+        self.assertEqual(str(signature(self.book.get_table)), "()")
         self.assertIsInstance(self.book.get_table(), GncCommodityTable)
         self.assertIsInstance(self.book.get_price_db(), GncPriceDB)
 

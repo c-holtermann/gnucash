@@ -61,33 +61,71 @@ class TestFunctionClass(TestCase):
         self.assertEqual(_merge_docstrings("First.\n    Detail.", "Second."),
                          "First.\nDetail.\n\nSecond.")
 
-    def test_add_method_docstring(self):
+    def test_add_method_metadata(self):
+        from inspect import Parameter, cleandoc, signature
+        from gnucash.function_class import (
+            method_function_returns_instance,
+            method_function_returns_instance_list,
+        )
+
         class Documented(ClassFromFunctions):
             _module = sys.modules[__name__]
 
             def example(self, arg=None):
                 """Example documentation."""
 
-        original = Documented.example
+        declared = Documented.example
+        declared_signature = signature(declared)
         Documented.add_method("other_function", "example")
-        self.assertIs(Documented._doc_example, original)
-        self.assertEqual(original.__name__, "_doc_example")
+        self.assertIs(Documented._declared_method_example, declared)
+        self.assertEqual(declared.__name__, "_declared_method_example")
+        self.assertEqual(declared.__qualname__,
+                         f"{Documented.__qualname__}._declared_method_example")
+        self.assertEqual(signature(Documented.example), declared_signature)
+
+        generated_signature = Documented.example._generated_signature
+        generated_docstring = Documented.example._generated_docstring
+        self.assertEqual(
+            tuple(p.kind for p in generated_signature.parameters.values()),
+            (Parameter.POSITIONAL_OR_KEYWORD, Parameter.VAR_POSITIONAL,
+             Parameter.VAR_KEYWORD),
+        )
+        self.assertNotEqual(generated_signature, declared_signature)
+        self.assertEqual(declared.__doc__, "Example documentation.")
         wrapper_doc = Documented.example.__doc__
-        self.assertTrue(wrapper_doc.startswith("Example documentation.\n\n"))
+        self.assertEqual(wrapper_doc,
+                         declared.__doc__ + "\n\n" + cleandoc(generated_docstring))
 
         instance = Instance()
         wrapped = Documented(instance=instance)
+        self.assertEqual(str(signature(wrapped.example)), "(arg=None)")
         self.assertEqual(wrapped.example(42), (instance, 42))
 
-        # A repeated registration retains the original declaration.
+        # A repeated registration retains the original declaration and metadata.
         Documented.add_method("other_function", "example")
-        self.assertIs(Documented._doc_example, original)
+        self.assertIs(Documented._declared_method_example, declared)
         self.assertEqual(Documented.example.__doc__, wrapper_doc)
+        self.assertEqual(signature(Documented.example), declared_signature)
+        self.assertEqual(Documented.example._generated_signature, generated_signature)
+        self.assertEqual(Documented.example._generated_docstring, generated_docstring)
         self.assertEqual(wrapped.example(arg=42), (instance, 42))
 
-        # No placeholder is needed for an ordinary dynamic method.
+        # Result wrappers must retain the declaration-based metadata too.
+        for decorate in (method_function_returns_instance,
+                         method_function_returns_instance_list):
+            with self.subTest(decorator=decorate.__name__):
+                decorated = decorate(Documented.example, Documented)
+                self.assertEqual(signature(decorated), declared_signature)
+                self.assertEqual(decorated.__doc__, wrapper_doc)
+                self.assertEqual(decorated._generated_signature, generated_signature)
+                self.assertEqual(decorated._generated_docstring, generated_docstring)
+
+        # Ordinary dynamic methods do not acquire declaration metadata.
         Documented.add_method("other_function", "undocumented")
-        self.assertNotIn("_doc_undocumented", vars(Documented))
+        self.assertNotIn("_declared_method_undocumented", vars(Documented))
+        self.assertFalse(hasattr(Documented.undocumented, "_generated_signature"))
+        self.assertFalse(hasattr(Documented.undocumented, "_generated_docstring"))
+        self.assertFalse(hasattr(Documented.undocumented, "__signature__"))
         self.assertEqual(wrapped.undocumented(42), (instance, 42))
 
     def test_add_constructor_and_methods_with_prefix(self):
