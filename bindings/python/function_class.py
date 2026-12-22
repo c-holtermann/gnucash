@@ -118,6 +118,18 @@ class ClassFromFunctions(object):
                 **process_dict_convert_to_instance(meth_func_kargs)
             )
 
+        # A statically declared method can provide documentation for its wrapper.
+        previous = cls.__dict__.get(method_name)
+        if isinstance(previous, type(method_function)):
+            if previous.__qualname__ == f"{cls.__qualname__}.{method_name}":
+                doc_name = f"_doc_{method_name}"
+                if doc_name not in cls.__dict__:
+                    previous.__name__ = doc_name
+                    previous.__qualname__ = f"{cls.__qualname__}.{doc_name}"
+                    setattr(cls, doc_name, previous)
+            if previous.__doc__:
+                method_function.__doc__ = previous.__doc__
+
         setattr(cls, method_name, method_function)
         setattr(method_function, "__name__", method_name)
         return method_function
@@ -245,12 +257,14 @@ def method_function_returns_instance(method_function, cls):
         else:
             return cls( **kargs_cls )
 
+    new_function.__doc__ = method_function.__doc__
     return new_function
 
 def method_function_returns_instance_list(method_function, cls):
     def new_function(*args, **kargs):
         return [ cls( **{INSTANCE_ARGUMENT: item} )
                  for item in method_function(*args, **kargs) ]
+    new_function.__doc__ = method_function.__doc__
     return new_function
 
 def methods_return_instance_lists(cls, function_dict):

@@ -48,6 +48,34 @@ class TestClass(ClassFromFunctions):
 
 
 class TestFunctionClass(TestCase):
+    def test_add_method_docstring(self):
+        class Documented(ClassFromFunctions):
+            _module = sys.modules[__name__]
+
+            def example(self, arg=None):
+                """Example documentation."""
+
+        original = Documented.example
+        Documented.add_method("other_function", "example")
+        self.assertIs(Documented._doc_example, original)
+        self.assertEqual(original.__name__, "_doc_example")
+        self.assertEqual(Documented.example.__doc__, "Example documentation.")
+
+        instance = Instance()
+        wrapped = Documented(instance=instance)
+        self.assertEqual(wrapped.example(42), (instance, 42))
+
+        # A repeated registration retains the original declaration.
+        Documented.add_method("other_function", "example")
+        self.assertIs(Documented._doc_example, original)
+        self.assertEqual(Documented.example.__doc__, original.__doc__)
+        self.assertEqual(wrapped.example(arg=42), (instance, 42))
+
+        # No placeholder is needed for an ordinary dynamic method.
+        Documented.add_method("other_function", "undocumented")
+        self.assertNotIn("_doc_undocumented", vars(Documented))
+        self.assertEqual(wrapped.undocumented(42), (instance, 42))
+
     def test_add_constructor_and_methods_with_prefix(self):
         TestClass.add_constructor_and_methods_with_prefix("prefix_", "new_function")
         self.TestClass = TestClass

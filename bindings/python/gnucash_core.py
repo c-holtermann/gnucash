@@ -449,6 +449,18 @@ class Book(GnuCashCoreClass):
     get_root_account -- Returns the root level Account
     get_table -- Returns a commodity lookup table, of type GncCommodityTable
     """
+    def get_root_account(self):
+        """Return the root account of this book."""
+
+    def set_root_account(self, account):
+        """Set the root account of this book."""
+
+    def get_table(self):
+        """Return the book's commodity table (GncCommodityTable)."""
+
+    def get_price_db(self):
+        """Return the book's price database (GncPriceDB)."""
+
     def InvoiceLookup(self, guid):
         from gnucash.gnucash_business import Invoice
         return self.do_lookup_create_oo_instance(
