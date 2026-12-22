@@ -307,6 +307,127 @@ class Session(GnuCashCoreClass):
     Invoice..) is associated with a particular book where it is stored.
     """
 
+    # Declarations for the dynamically registered methods.
+    # See libgnucash/engine/qofsession.h and qofsession.cpp.
+
+    def begin(self, new_uri=None, mode=SessionOpenMode.SESSION_NORMAL_OPEN):
+        """Open the backend for a book without loading its contents.
+
+        Raises GnuCashBackendException on reported backend errors. Legacy
+        boolean opening arguments are accepted for compatibility.
+
+        Args:
+            new_uri: URI or file path identifying the data store.
+            mode: SessionOpenMode controlling creation, overwrite, read-only
+                access and locking.
+        """
+
+    def load(self, percentage_func=None):
+        """Load the book from the opened backend.
+
+        Raises GnuCashBackendException on reported backend errors.
+
+        Args:
+            percentage_func: Native QofPercentageFunc-compatible progress
+                callback (message, percent), or None for no callback. Pass
+                positionally.
+        """
+
+    def save(self, percentage_func=None):
+        """Persist the changes in the book through its backend.
+
+        Raises GnuCashBackendException on reported backend errors.
+
+        Args:
+            percentage_func: Native QofPercentageFunc-compatible progress
+                callback (message, percent), or None for no callback. Pass
+                positionally.
+        """
+
+    def safe_save(self, percentage_func):
+        """Rewrite the data store using the backend safe-save operation.
+
+        For SQL backends this can rebuild the database tables. Backend support
+        is required.
+
+        Args:
+            percentage_func: Native QofPercentageFunc-compatible progress
+                callback (message, percent), or None for no callback.
+        """
+
+    def end(self):
+        """Close the session and release its backend lock.
+
+        Save pending file-backend changes before ending the session. Ending a
+        session does not undo changes already committed to a database.
+        """
+
+    def destroy(self):
+        """Dispose of the native session and its resources.
+
+        Do not use the session after destroying it.
+        """
+
+    def get_book(self):
+        """Return the Book associated with the session."""
+
+    def get_backend(self):
+        """Return the native backend associated with the session."""
+
+    def get_url(self):
+        """Return the URI of the session data store."""
+
+    def get_file_path(self):
+        """Return the backend file path, if available."""
+
+    def get_error(self):
+        """Return the current backend error code without clearing it."""
+
+    def get_error_message(self):
+        """Return the message associated with the current backend error."""
+
+    def pop_error(self):
+        """Retrieve and clear the current backend error code."""
+
+    def ensure_all_data_loaded(self):
+        """Ask the backend to load any book data not yet loaded."""
+
+    def events_pending(self):
+        """Check for pending backend events.
+
+        The current QOF implementation always returns False.
+        """
+
+    def process_events(self):
+        """Process pending backend events.
+
+        The current QOF implementation does not process events and returns
+        False.
+        """
+
+    def save_in_progress(self):
+        """Return whether a save operation is currently in progress."""
+
+    def swap_data(self, other_session):
+        """Exchange the books held by two sessions.
+
+        Args:
+            other_session: Session whose book is to be exchanged with this
+                session.
+        """
+
+    def export(self, real_session, percentage_func):
+        """Export the source book account hierarchy to this session.
+
+        Returns whether the export succeeded. This is an account-tree export,
+        not a complete export of transactions.
+
+        Args:
+            real_session: Source Session containing the book to export.
+            percentage_func: Native QofPercentageFunc-compatible progress
+                callback (message, percent), or None for no callback.
+        """
+
     @deprecated_args_session_init
     def __init__(self, book_uri=None, mode=None, instance=None, book=None):
         """!
@@ -895,6 +1016,452 @@ class Transaction(GnuCashCoreClass):
     is no currency set for the transaction.
     """
     _new_instance = 'xaccMallocTransaction'
+
+    # Declarations for the dynamically registered methods.
+    # See libgnucash/engine/Transaction.h and Transaction.cpp.
+
+    def BeginEdit(self):
+        """Begin editing the transaction and its splits.
+
+        Edits can be nested; balance each BeginEdit with a CommitEdit or
+        RollbackEdit as appropriate.
+        """
+
+    def CommitEdit(self):
+        """Finish an edit of the transaction and commit at the outermost edit
+        level.
+        """
+
+    def RollbackEdit(self):
+        """Revert the transaction and its splits to their state before the
+        edit.
+        """
+
+    def IsOpen(self):
+        """Return whether the transaction has an edit in progress."""
+
+    def Destroy(self):
+        """Delete the transaction and its splits.
+
+        If already editing, the deletion is finalized by committing the edit.
+        Do not use the transaction after deletion.
+        """
+
+    def Clone(self):
+        """Create a new transaction in the same book with copied splits and
+        metadata.
+        """
+
+    def CloneNoKvp(self):
+        """Create a copy of the transaction and splits without copying KVP
+        metadata.
+        """
+
+    def CopyToClipBoard(self):
+        """Return a native clipboard copy of the transaction.
+
+        This copy is not a regular transaction; do not dereference it as one.
+        """
+
+    def CopyOnto(self, to_trans):
+        """Copy transaction data and splits onto an existing transaction.
+
+        Args:
+            to_trans: Destination transaction; existing splits are replaced.
+        """
+
+    def CopyFromClipBoard(self, to_trans, from_acc, to_acc, no_date):
+        """Copy transaction data from a clipboard transaction to a destination.
+
+        Args:
+            to_trans: Destination transaction; existing splits are replaced.
+            from_acc: Source account to match when reassigning copied splits.
+            to_acc: Replacement account for matching splits.
+            no_date: If true, retain the destination posted date.
+        """
+
+    def Equal(self, other, check_guids, check_splits, check_balances,
+              assume_ordered):
+        """Compare this transaction with another transaction.
+
+        Args:
+            other: Transaction to compare.
+            check_guids: Include GUIDs in the comparison.
+            check_splits: Compare the splits as well as transaction fields.
+            check_balances: Compare running split balances when checking
+                splits.
+            assume_ordered: Compare corresponding splits in their existing
+                order.
+        """
+
+    def Order(self, other):
+        """Compare transaction sort order.
+
+        Returns a negative integer, zero or a positive integer according to the
+        ordering.
+
+        Args:
+            other: Transaction to compare.
+        """
+
+    def Order_num_action(self, actna, other, actnb):
+        """Compare transaction order with alternate number or action strings.
+
+        Returns a negative integer, zero or a positive integer according to the
+        ordering.
+
+        Args:
+            actna: Number/action sort string for this transaction.
+            other: Transaction to compare.
+            actnb: Number/action sort string for the other transaction.
+        """
+
+    def GetGUID(self):
+        """Return the transaction GUID."""
+
+    def GetNum(self):
+        """Return the transaction number string."""
+
+    def SetNum(self, num):
+        """Set the transaction number string.
+
+        Args:
+            num: Number or reference string.
+        """
+
+    def GetDescription(self):
+        """Return the transaction description."""
+
+    def SetDescription(self, desc):
+        """Set the transaction description.
+
+        Args:
+            desc: Description text.
+        """
+
+    def GetNotes(self):
+        """Return the transaction notes."""
+
+    def SetNotes(self, notes):
+        """Set the transaction notes.
+
+        Args:
+            notes: Notes text.
+        """
+
+    def GetDocLink(self):
+        """Return the document link associated with the transaction."""
+
+    def SetDocLink(self, doclink):
+        """Set the document link associated with the transaction.
+
+        Args:
+            doclink: URI or path of the linked document.
+        """
+
+    def GetTxnType(self):
+        """Return the business transaction type inferred from its splits."""
+
+    def SetTxnType(self, type):
+        """Store the transaction type code for compatibility with older data.
+
+        Args:
+            type: Single-character engine transaction type, such as invoice,
+                payment or link.
+        """
+
+    def GetIsClosingTxn(self):
+        """Return whether this transaction is marked as a closing transaction.
+        """
+
+    def SetIsClosingTxn(self, is_closing):
+        """Set or clear the closing-transaction flag.
+
+        Args:
+            is_closing: True to identify the transaction as a closing
+                transaction.
+        """
+
+    def GetReadOnly(self):
+        """Return the explicit read-only reason, or None if no reason is set.
+        """
+
+    def SetReadOnly(self, reason):
+        """Mark the transaction read-only.
+
+        Args:
+            reason: Text explaining why the transaction is read-only.
+        """
+
+    def ClearReadOnly(self):
+        """Remove the explicit read-only reason."""
+
+    def IsReadonlyByPostedDate(self):
+        """Return whether the posted date falls in the book read-only period.
+        """
+
+    def GetCurrency(self):
+        """Return the GncCommodity used as the transaction currency."""
+
+    def SetCurrency(self, curr):
+        """Set the currency in which split values are expressed.
+
+        Args:
+            curr: GncCommodity to use as the transaction currency.
+        """
+
+    def GetDate(self):
+        """Return the posted date of the transaction."""
+
+    def RetDatePosted(self):
+        """Return the posted date of the transaction."""
+
+    def GetDatePostedGDate(self):
+        """Return the posted calendar date of the transaction."""
+
+    def GetDateEntered(self):
+        """Return the date and time the transaction was entered."""
+
+    def RetDateEntered(self):
+        """Return the date and time the transaction was entered."""
+
+    def RetDateDue(self):
+        """Return the due date of the transaction used for business postings.
+        """
+
+    def SetDate(self, day, mon, year):
+        """Set the posted calendar date.
+
+        Args:
+            day: Day of the month (1-31).
+            mon: Month (1-12).
+            year: Full calendar year.
+        """
+
+    def SetDatePostedGDate(self, date):
+        """Set the posted calendar date.
+
+        Args:
+            date: Calendar date as accepted by the GDate binding.
+        """
+
+    def SetDatePostedSecs(self, time):
+        """Set the posted date using the time64 binding.
+
+        Prefer SetDatePostedGDate or SetDatePostedSecsNormalized for calendar
+        dates.
+
+        Args:
+            time: Date/time accepted by the time64 binding.
+        """
+
+    def SetDatePostedSecsNormalized(self, time):
+        """Set the posted date, normalizing the time component.
+
+        Args:
+            time: Date/time accepted by the time64 binding.
+        """
+
+    def SetDateEnteredSecs(self, time):
+        """Set when the transaction was entered.
+
+        Args:
+            time: Entry date/time accepted by the time64 binding.
+        """
+
+    def SetDateDue(self, time):
+        """Set the transaction due date for business postings.
+
+        Args:
+            time: Due date/time accepted by the time64 binding.
+        """
+
+    def CountSplits(self):
+        """Return the number of splits belonging to the transaction."""
+
+    def ClearSplits(self):
+        """Remove all splits from the transaction."""
+
+    def GetSplit(self, i):
+        """Return a Split at the specified index, or None if absent.
+
+        Args:
+            i: Zero-based split index.
+        """
+
+    def GetSplitIndex(self, split):
+        """Return the index of a split in the transaction, or -1 if absent.
+
+        Args:
+            split: Split to locate.
+        """
+
+    def GetSplitList(self):
+        """Return the transaction splits as a list of Split objects."""
+
+    def StillHasSplit(self, split):
+        """Check whether a split still belongs to the transaction.
+
+        Args:
+            split: Split to check, including during an edit.
+        """
+
+    def FindSplitByAccount(self, account):
+        """Return the first Split in the specified account, or None.
+
+        Args:
+            account: Account whose split is sought.
+        """
+
+    def SortSplits(self):
+        """Sort the transaction splits with debits before credits."""
+
+    def GetPaymentAcctSplitList(self):
+        """Return splits belonging to accounts suitable for business payments.
+        """
+
+    def GetFirstPaymentAcctSplit(self):
+        """Return the first payment-account split, or None if absent."""
+
+    def GetAPARAcctSplitList(self, strict):
+        """Return splits in accounts receivable or accounts payable.
+
+        Args:
+            strict: If true, include only splits in a business lot associated
+                with an invoice or owner.
+        """
+
+    def GetFirstAPARAcctSplit(self, strict):
+        """Return the first receivable/payable split, or None if absent.
+
+        Args:
+            strict: If true, include only splits in a business lot associated
+                with an invoice or owner.
+        """
+
+    def HasReconciledSplits(self):
+        """Return whether the transaction contains any reconciled splits."""
+
+    def HasReconciledSplitsByAccount(self, account):
+        """Check for reconciled splits in the specified account.
+
+        Args:
+            account: Account to search.
+        """
+
+    def HasSplitsInState(self, state):
+        """Check whether any split has the specified reconciliation state.
+
+        Args:
+            state: Split reconciliation code (for example y for reconciled, c
+                for cleared, n for not cleared).
+        """
+
+    def HasSplitsInStateByAccount(self, state, account):
+        """Check for splits in a given reconciliation state and account.
+
+        Args:
+            state: Split reconciliation code (for example y for reconciled, c
+                for cleared, n for not cleared).
+            account: Account to search.
+        """
+
+    def GetAccountValue(self, account):
+        """Return the sum of split values in the transaction currency as a
+        GncNumeric.
+
+        Args:
+            account: Account whose splits should be included.
+        """
+
+    def GetAccountAmount(self, account):
+        """Return the sum of split amounts in the account commodity as a
+        GncNumeric.
+
+        Args:
+            account: Account whose splits should be included.
+        """
+
+    def GetAccountBalance(self, account):
+        """Return the account balance following its last split in this
+        transaction.
+
+        Args:
+            account: Account for which to retrieve the balance.
+        """
+
+    def GetAccountConvRate(self, account):
+        """Return the conversion rate from transaction currency to account
+        commodity.
+
+        Args:
+            account: Target Account, or None to obtain a rate of one.
+        """
+
+    def GetImbalanceValue(self):
+        """Return the sum of split values in the transaction currency as a
+        GncNumeric.
+        """
+
+    def GetImbalance(self):
+        """Return commodity imbalances as a list of (GncCommodity, GncNumeric)
+        pairs.
+        """
+
+    def IsBalanced(self):
+        """Return whether the transaction is balanced, accounting for trading-
+        account settings.
+        """
+
+    def UseTradingAccounts(self):
+        """Return whether the transaction uses trading accounts."""
+
+    def RecordPrice(self, source):
+        """Record prices derived from transaction splits in the book price
+        database.
+
+        Args:
+            source: PriceSource indicating the origin and priority of the
+                price.
+        """
+
+    def ScrubGains(self, gain_acc):
+        """Repair lot assignments and recompute inconsistent capital gains or
+        losses.
+
+        Args:
+            gain_acc: Account to use for capital gains or losses.
+        """
+
+    def Void(self, reason):
+        """Void the transaction and zero out its split amounts and values.
+
+        Args:
+            reason: Text explaining why the transaction is voided.
+        """
+
+    def Unvoid(self):
+        """Restore a voided transaction to its previous state."""
+
+    def GetVoidStatus(self):
+        """Return whether the transaction is voided."""
+
+    def GetVoidReason(self):
+        """Return the recorded reason for voiding the transaction."""
+
+    def GetVoidTime(self):
+        """Return when the transaction was voided."""
+
+    def Reverse(self):
+        """Create a new transaction reversing the amounts and values of this
+        one.
+        """
+
+    def GetReversedBy(self):
+        """Return the reversing Transaction, or None if there is no linked
+        reversal.
+        """
+
     def GetNthSplit(self, n):
         return self.GetSplitList().pop(n)
 

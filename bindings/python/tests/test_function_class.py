@@ -61,6 +61,65 @@ class TestFunctionClass(TestCase):
         self.assertEqual(_merge_docstrings("First.\n    Detail.", "Second."),
                          "First.\nDetail.\n\nSecond.")
 
+    def test_session_and_transaction_method_metadata(self):
+        from inspect import cleandoc, signature
+        from gnucash.gnucash_core import Session, SessionOpenMode, Transaction
+
+        session_methods = (
+            "begin", "load", "save", "safe_save", "end", "destroy", "get_book",
+            "get_backend", "get_url", "get_file_path", "get_error",
+            "get_error_message", "pop_error", "ensure_all_data_loaded",
+            "events_pending", "process_events", "save_in_progress",
+            "swap_data", "export",
+        )
+        transaction_methods = (
+            "BeginEdit", "CommitEdit", "RollbackEdit", "IsOpen", "Destroy",
+            "Clone", "CloneNoKvp", "CopyToClipBoard", "CopyOnto",
+            "CopyFromClipBoard", "Equal", "Order", "Order_num_action",
+            "GetGUID", "GetNum", "SetNum", "GetDescription", "SetDescription",
+            "GetNotes", "SetNotes", "GetDocLink", "SetDocLink", "GetTxnType",
+            "SetTxnType", "GetIsClosingTxn", "SetIsClosingTxn", "GetReadOnly",
+            "SetReadOnly", "ClearReadOnly", "IsReadonlyByPostedDate",
+            "GetCurrency", "SetCurrency", "GetDate", "RetDatePosted",
+            "GetDatePostedGDate", "GetDateEntered", "RetDateEntered",
+            "RetDateDue", "SetDate", "SetDatePostedGDate", "SetDatePostedSecs",
+            "SetDatePostedSecsNormalized", "SetDateEnteredSecs", "SetDateDue",
+            "CountSplits", "ClearSplits", "GetSplit", "GetSplitIndex",
+            "GetSplitList", "StillHasSplit", "FindSplitByAccount",
+            "SortSplits", "GetPaymentAcctSplitList",
+            "GetFirstPaymentAcctSplit", "GetAPARAcctSplitList",
+            "GetFirstAPARAcctSplit", "HasReconciledSplits",
+            "HasReconciledSplitsByAccount", "HasSplitsInState",
+            "HasSplitsInStateByAccount", "GetAccountValue", "GetAccountAmount",
+            "GetAccountBalance", "GetAccountConvRate", "GetImbalanceValue",
+            "GetImbalance", "IsBalanced", "UseTradingAccounts", "RecordPrice",
+            "ScrubGains", "Void", "Unvoid", "GetVoidStatus", "GetVoidReason",
+            "GetVoidTime", "Reverse", "GetReversedBy",
+        )
+        for cls, names in ((Session, session_methods),
+                           (Transaction, transaction_methods)):
+            for name in names:
+                with self.subTest(cls=cls.__name__, method=name):
+                    method = getattr(cls, name)
+                    declared = getattr(cls, f"_declared_method_{name}")
+                    self.assertIsNot(method, declared)
+                    self.assertEqual(signature(method), signature(declared))
+                    self.assertNotEqual(signature(method),
+                                        method._generated_signature)
+                    self.assertIn(cleandoc(declared.__doc__),
+                                  cleandoc(method.__doc__))
+                    self.assertTrue(hasattr(method, "_generated_docstring"))
+
+        self.assertEqual(str(signature(Transaction.SetDate)),
+                         "(self, day, mon, year)")
+        self.assertEqual(str(signature(Session.load)),
+                         "(self, percentage_func=None)")
+        self.assertEqual(str(signature(Session.save)),
+                         "(self, percentage_func=None)")
+        self.assertEqual(signature(Session.begin).parameters["mode"].default,
+                         SessionOpenMode.SESSION_NORMAL_OPEN)
+        self.assertIn("Args:", Transaction.SetDate.__doc__)
+
     def test_add_method_metadata(self):
         from inspect import Parameter, cleandoc, signature
         from gnucash.function_class import (

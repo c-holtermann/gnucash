@@ -224,8 +224,7 @@ class ClassFromFunctions(object):
     @classmethod
     def decorate_functions(cls, decorator, *args):
         for function_name in args:
-            setattr( cls, function_name,
-                     decorator( getattr(cls, function_name) ) )
+            cls.decorate_method(decorator, function_name)
 
     @classmethod
     def decorate_method(cls, decorator, method_name, *args, **kargs):
@@ -240,8 +239,11 @@ class ClassFromFunctions(object):
             @param method_name: name of method to decorate (string)
             @param *args: positional arguments for decorator
             @param **kargs: keyword arguments for decorator"""
-        setattr(cls, method_name,
-                    decorator(getattr(cls, method_name), *args, **kargs))
+        original = getattr(cls, method_name)
+        decorated = decorator(original, *args, **kargs)
+        if hasattr(original, "_generated_signature"):
+            _preserve_method_metadata(decorated, original)
+        setattr(cls, method_name, decorated)
 
 def _merge_docstrings(first, second):
     """Combine two docstrings without repeating an appended docstring."""
