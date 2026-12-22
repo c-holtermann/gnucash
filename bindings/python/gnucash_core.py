@@ -559,6 +559,8 @@ class GncNumeric(GnuCashCoreClass):
           GncNumeric(0.5, GNC_DENOM_AUTO,
                     GNC_HOW_DENOM_FIXED | GNC_HOW_RND_NEVER) == 1/2
         * A string: e.g. GncNumeric("1/2") == 1/2
+        * A fractions.Fraction, converted exactly from its numerator and
+          denominator (both must fit in signed 64-bit integers).
         """
         if 'instance' not in kargs:
             kargs['instance'] = GncNumeric.__args_to_instance(args)
@@ -576,6 +578,8 @@ class GncNumeric(GnuCashCoreClass):
 
     @staticmethod
     def __args_to_instance(args):
+        from fractions import Fraction
+
         if len(args) == 0:
             return gnc_numeric_zero()
         elif len(args) == 1:
@@ -591,8 +595,16 @@ class GncNumeric(GnuCashCoreClass):
                 return instance
             elif isinstance(arg, GncNumeric):
                 return arg.instance
+            elif isinstance(arg, Fraction):
+                # Fraction is normalized and has a positive denominator.
+                # Check the native range before calling SWIG, whose overflow
+                # exception can differ between platforms.
+                num, denom = arg.numerator, arg.denominator
+                if not -(2**63) <= num < 2**63 or not 1 <= denom < 2**63:
+                    raise OverflowError('Fraction components exceed GncNumeric range')
+                return gnc_numeric_create(num, denom)
             else:
-                raise TypeError('Only single int/float/str/GncNumeric allowed: ' + str(args))
+                raise TypeError('Only single int/float/str/GncNumeric/Fraction allowed: ' + str(args))
         elif len(args) == 2:
             if isinstance(args[0], int) and isinstance(args[1], int):
                 return gnc_numeric_create(*args)
@@ -606,18 +618,19 @@ class GncNumeric(GnuCashCoreClass):
             else:
                 raise TypeError('Only (float, int, GNC_HOW_RND_*) allowed: ' + str(args))
         else:
-            raise TypeError('Required single int/float/str or two ints: ' + str(args))
+            raise TypeError('Required single int/float/str/GncNumeric/Fraction or two ints: ' + str(args))
 
     # from https://docs.python.org/3/library/numbers.html#numbers.Integral
     # and https://github.com/python/cpython/blob/3.7/Lib/fractions.py
 
     def _operator_fallbacks(monomorphic_operator, fallback_operator):
-        """fallbacks are not needed except for method name,
-        keep for possible later use"""
+        """Implement mixed arithmetic, returning GncNumeric in both directions."""
+        from fractions import Fraction
+
         def forward(a, b):
             if isinstance(b, GncNumeric):
                 return monomorphic_operator(a, b)
-            if isinstance(b, (int, float)):
+            if isinstance(b, (int, float, Fraction)):
                 return monomorphic_operator(a, GncNumeric(b))
             else:
                 return NotImplemented
@@ -626,7 +639,7 @@ class GncNumeric(GnuCashCoreClass):
 
         def reverse(b, a):
             # b is self, the right-hand operand; a is the left-hand one.
-            if isinstance(a, (GncNumeric, int, float)):
+            if isinstance(a, (GncNumeric, int, float, Fraction)):
                 return forward(GncNumeric(a), b)
             else:
                 return NotImplemented
@@ -677,42 +690,46 @@ class GncNumeric(GnuCashCoreClass):
     def _eq(a, b):
         return a.compare(b) == 0
 
-    def _richcmp(self, other, op):
-        """Helper for comparison operators, for internal use only.
-        Implement comparison between a GncNumeric instance `self`,
-        and either another GncNumeric instance, an int or a float
-        `other`.  If `other` is not an instance of that kind, return
-        NotImplemented. `op` should be one of the six standard
-        comparison operators. The comparisons are based on
-        GncNumeric.compare().
+    def _richcmp(self, other, op, fraction_op):
+        """Compare with GncNumeric, int, float or Fraction.
+
+        Use GncNumeric.compare() for native numbers and exact Fraction
+        comparison for Fraction operands. Return NotImplemented for
+        unsupported operands or a Fraction comparison with an error value.
         """
-        import math
+        from fractions import Fraction
         if isinstance(other, GncNumeric):
             return op(other)
         elif isinstance(other, (int, float)):
             return op(GncNumeric(other))
+        elif isinstance(other, Fraction):
+            # Comparing need not fit the other value into a native
+            # gnc_numeric. Error values (denominator zero) are not rational.
+            if self.denom() == 0:
+                return NotImplemented
+            return fraction_op(self.to_fraction(), other)
         else:
             return NotImplemented
 
     def __lt__(a, b):
         """a < b"""
-        return a._richcmp(b, a._lt)
+        return a._richcmp(b, a._lt, operator.lt)
 
     def __gt__(a, b):
         """a > b"""
-        return a._richcmp(b, a._gt)
+        return a._richcmp(b, a._gt, operator.gt)
 
     def __le__(a, b):
         """a <= b"""
-        return a._richcmp(b, a._le)
+        return a._richcmp(b, a._le, operator.le)
 
     def __ge__(a, b):
         """a >= b"""
-        return a._richcmp(b, a._ge)
+        return a._richcmp(b, a._ge, operator.ge)
 
     def __eq__(a, b):
         """a == b"""
-        return a._richcmp(b, a._eq)
+        return a._richcmp(b, a._eq, operator.eq)
 
     def __bool__(a):
         """a != 0"""

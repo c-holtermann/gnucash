@@ -1,3 +1,5 @@
+import operator
+from fractions import Fraction
 from unittest import TestCase, main
 
 from gnucash import GncNumeric, GNC_DENOM_AUTO, GNC_HOW_DENOM_FIXED, \
@@ -69,6 +71,23 @@ class TestGncNumeric(TestCase):
         self.assertEqual(num.num(), 1)
         self.assertEqual(num.denom(), 3)
 
+    def test_from_fraction(self):
+        for fraction in (Fraction(0), Fraction(1, 3), Fraction(2, -6),
+                         Fraction(2**53 + 1, 2), Fraction(-(2**63)),
+                         Fraction(2**63 - 1), Fraction(1, 2**63 - 1)):
+            with self.subTest(fraction=fraction):
+                num = GncNumeric(fraction)
+                self.assertEqual(num.num(), fraction.numerator)
+                self.assertEqual(num.denom(), fraction.denominator)
+                self.assertEqual(num.to_fraction(), fraction)
+
+    def test_from_fraction_overflow(self):
+        for fraction in (Fraction(2**63), Fraction(-2**63 - 1),
+                         Fraction(1, 2**63)):
+            with self.subTest(fraction=fraction):
+                with self.assertRaises(OverflowError):
+                    GncNumeric(fraction)
+
     def test_to_str(self):
         num = GncNumeric("1000/3")
         self.assertEqual(str(num), "1000/3")
@@ -82,8 +101,114 @@ class TestGncNumeric(TestCase):
 
     def test_to_fraction(self):
         fraction = GncNumeric("1000/3").to_fraction()
+        self.assertIsInstance(fraction, Fraction)
         self.assertEqual(fraction.numerator, 1000)
         self.assertEqual(fraction.denominator, 3)
+
+    def test_fraction_arithmetic(self):
+        operations = (operator.add, operator.sub, operator.mul,
+                      operator.truediv, operator.floordiv)
+        for num in (GncNumeric(7, 2), GncNumeric(-7, 2),
+                    GncNumeric(3, -100)):
+            for fraction in (Fraction(3, 2), Fraction(-3, 2)):
+                exact = num.to_fraction()
+                for op in operations:
+                    with self.subTest(num=str(num), fraction=fraction,
+                                      op=op.__name__):
+                        forward = op(num, fraction)
+                        reverse = op(fraction, num)
+                        self.assertIsInstance(forward, GncNumeric)
+                        self.assertIsInstance(reverse, GncNumeric)
+                        self.assertEqual(forward.to_fraction(), op(exact, fraction))
+                        self.assertEqual(reverse.to_fraction(), op(fraction, exact))
+
+    def test_fraction_inplace_arithmetic(self):
+        operations = ((operator.iadd, operator.add),
+                      (operator.isub, operator.sub),
+                      (operator.imul, operator.mul),
+                      (operator.itruediv, operator.truediv),
+                      (operator.ifloordiv, operator.floordiv))
+        fraction = Fraction(3, 2)
+        for inplace_op, op in operations:
+            with self.subTest(op=op.__name__):
+                num = GncNumeric(-7, 2)
+                exact = num.to_fraction()
+                result = inplace_op(num, fraction)
+                self.assertIsInstance(result, GncNumeric)
+                self.assertEqual(result.to_fraction(), op(exact, fraction))
+                self.assertEqual(num.to_fraction(), exact)
+
+    def test_fraction_arithmetic_operand_overflow(self):
+        num = GncNumeric(1)
+        for fraction in (Fraction(2**63), Fraction(1, 2**63)):
+            for op in (operator.add, operator.sub, operator.mul,
+                       operator.truediv, operator.floordiv):
+                with self.subTest(fraction=fraction, op=op.__name__):
+                    with self.assertRaises(OverflowError):
+                        op(num, fraction)
+                    with self.assertRaises(OverflowError):
+                        op(fraction, num)
+
+    def test_fraction_arithmetic_native_error_semantics(self):
+        # Mixed operations must retain the native error/overflow policy,
+        # not introduce Fraction's ZeroDivisionError or unbounded results.
+        def outcome(op, a, b):
+            try:
+                result = op(a, b)
+            except Exception as exc:
+                return ('exception', type(exc))
+            self.assertIsInstance(result, GncNumeric)
+            # Native error values have denominator zero; do not compare
+            # those values using GncNumeric.__eq__ or to_fraction().
+            return ('numeric', result.num(), result.denom())
+
+        for op, num, fraction in (
+                (operator.truediv, GncNumeric(1), Fraction(0)),
+                (operator.floordiv, GncNumeric(1), Fraction(0)),
+                (operator.truediv, GncNumeric(0), Fraction(1)),
+                (operator.floordiv, GncNumeric(0), Fraction(1)),
+                (operator.add, GncNumeric(2**62), Fraction(2**62)),
+                (operator.mul, GncNumeric(2**62), Fraction(3))):
+            with self.subTest(op=op.__name__, num=str(num), fraction=fraction):
+                converted = GncNumeric(fraction)
+                self.assertEqual(outcome(op, num, fraction),
+                                 outcome(op, num, converted))
+                self.assertEqual(outcome(op, fraction, num),
+                                 outcome(op, converted, num))
+
+    def test_fraction_comparisons(self):
+        # Also compare values that cannot themselves be converted into a
+        # GncNumeric, and distinguish numbers past the float precision limit.
+        for num in (GncNumeric(2, 4), GncNumeric(-1, 2),
+                    GncNumeric(3, -100), GncNumeric(-3, -100),
+                    GncNumeric(2**53 + 1), GncNumeric()):
+            exact = num.to_fraction()
+            for fraction in (exact, exact - Fraction(1, 2**70),
+                             exact + Fraction(1, 2**70),
+                             Fraction(2**100), Fraction(-2**100)):
+                with self.subTest(num=str(num), fraction=fraction):
+                    self.assertEqual(num == fraction, exact == fraction)
+                    self.assertEqual(fraction == num, fraction == exact)
+                    self.assertEqual(num != fraction, exact != fraction)
+                    self.assertEqual(fraction != num, fraction != exact)
+                    self.assertEqual(num < fraction, exact < fraction)
+                    self.assertEqual(fraction < num, fraction < exact)
+                    self.assertEqual(num <= fraction, exact <= fraction)
+                    self.assertEqual(fraction <= num, fraction <= exact)
+                    self.assertEqual(num > fraction, exact > fraction)
+                    self.assertEqual(fraction > num, fraction > exact)
+                    self.assertEqual(num >= fraction, exact >= fraction)
+                    self.assertEqual(fraction >= num, fraction >= exact)
+
+    def test_fraction_comparison_invalid_numeric(self):
+        invalid = GncNumeric(1, 0)
+        fraction = Fraction(1)
+        self.assertNotEqual(invalid, fraction)
+        self.assertNotEqual(fraction, invalid)
+        with self.assertRaises(TypeError):
+            invalid < fraction
+        with self.assertRaises(TypeError):
+            fraction < invalid
 
     def test_reflected_operators(self):
         # A plain number on the left must stay the left-hand operand.
