@@ -128,7 +128,8 @@ class ClassFromFunctions(object):
                     previous.__qualname__ = f"{cls.__qualname__}.{doc_name}"
                     setattr(cls, doc_name, previous)
             if previous.__doc__:
-                method_function.__doc__ = previous.__doc__
+                method_function.__doc__ = _merge_docstrings(
+                    previous.__doc__, method_function.__doc__)
 
         setattr(cls, method_name, method_function)
         setattr(method_function, "__name__", method_name)
@@ -242,6 +243,18 @@ class ClassFromFunctions(object):
         setattr(cls, method_name,
                     decorator(getattr(cls, method_name), *args, **kargs))
 
+def _merge_docstrings(first, second):
+    """Combine two docstrings without repeating an appended docstring."""
+    if not first or not second:
+        return first or second or None
+
+    from inspect import cleandoc
+
+    first, second = cleandoc(first), cleandoc(second)
+    if first == second or first.endswith("\n\n" + second):
+        return first or None
+    return "\n\n".join(doc for doc in (first, second) if doc) or None
+
 def method_function_returns_instance(method_function, cls):
     """A function decorator that is used to decorate method functions that
     return instance data, to return instances instead.
@@ -257,14 +270,16 @@ def method_function_returns_instance(method_function, cls):
         else:
             return cls( **kargs_cls )
 
-    new_function.__doc__ = method_function.__doc__
+    new_function.__doc__ = _merge_docstrings(
+        method_function.__doc__, new_function.__doc__)
     return new_function
 
 def method_function_returns_instance_list(method_function, cls):
     def new_function(*args, **kargs):
         return [ cls( **{INSTANCE_ARGUMENT: item} )
                  for item in method_function(*args, **kargs) ]
-    new_function.__doc__ = method_function.__doc__
+    new_function.__doc__ = _merge_docstrings(
+        method_function.__doc__, new_function.__doc__)
     return new_function
 
 def methods_return_instance_lists(cls, function_dict):

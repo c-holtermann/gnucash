@@ -14,14 +14,14 @@ class TestBook(BookSession):
         from gnucash.gnucash_core import GncCommodityTable, GncPriceDB
 
         book_class = type(self.book)
-        self.assertEqual(book_class.set_root_account.__doc__,
-                         "Set the root account of this book.")
-        self.assertEqual(book_class.get_root_account.__doc__,
-                         "Return the root account of this book.")
-        self.assertEqual(book_class.get_table.__doc__,
-                         "Return the book's commodity table (GncCommodityTable).")
-        self.assertEqual(book_class.get_price_db.__doc__,
-                         "Return the book's price database (GncPriceDB).")
+        self.assertIn("Set the root account of this book.",
+                      book_class.set_root_account.__doc__)
+        self.assertIn("Return the root account of this book.",
+                      book_class.get_root_account.__doc__)
+        self.assertIn("Return the book's commodity table (GncCommodityTable).",
+                      book_class.get_table.__doc__)
+        self.assertIn("Return the book's price database (GncPriceDB).",
+                      book_class.get_price_db.__doc__)
         self.assertIsInstance(self.book.get_table(), GncCommodityTable)
         self.assertIsInstance(self.book.get_price_db(), GncPriceDB)
 

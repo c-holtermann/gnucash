@@ -48,6 +48,19 @@ class TestClass(ClassFromFunctions):
 
 
 class TestFunctionClass(TestCase):
+    def test_merge_docstrings(self):
+        from gnucash.function_class import _merge_docstrings
+
+        self.assertIsNone(_merge_docstrings(None, None))
+        self.assertEqual(_merge_docstrings("First.", None), "First.")
+        self.assertEqual(_merge_docstrings(None, "Second."), "Second.")
+        merged = "First.\n\nSecond."
+        self.assertEqual(_merge_docstrings("First.", "Second."), merged)
+        self.assertEqual(_merge_docstrings("First.", "First."), "First.")
+        self.assertEqual(_merge_docstrings(merged, "Second."), merged)
+        self.assertEqual(_merge_docstrings("First.\n    Detail.", "Second."),
+                         "First.\nDetail.\n\nSecond.")
+
     def test_add_method_docstring(self):
         class Documented(ClassFromFunctions):
             _module = sys.modules[__name__]
@@ -59,7 +72,8 @@ class TestFunctionClass(TestCase):
         Documented.add_method("other_function", "example")
         self.assertIs(Documented._doc_example, original)
         self.assertEqual(original.__name__, "_doc_example")
-        self.assertEqual(Documented.example.__doc__, "Example documentation.")
+        wrapper_doc = Documented.example.__doc__
+        self.assertTrue(wrapper_doc.startswith("Example documentation.\n\n"))
 
         instance = Instance()
         wrapped = Documented(instance=instance)
@@ -68,7 +82,7 @@ class TestFunctionClass(TestCase):
         # A repeated registration retains the original declaration.
         Documented.add_method("other_function", "example")
         self.assertIs(Documented._doc_example, original)
-        self.assertEqual(Documented.example.__doc__, original.__doc__)
+        self.assertEqual(Documented.example.__doc__, wrapper_doc)
         self.assertEqual(wrapped.example(arg=42), (instance, 42))
 
         # No placeholder is needed for an ordinary dynamic method.
