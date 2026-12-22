@@ -624,7 +624,11 @@ class GncNumeric(GnuCashCoreClass):
     # and https://github.com/python/cpython/blob/3.7/Lib/fractions.py
 
     def _operator_fallbacks(monomorphic_operator, fallback_operator):
-        """Implement mixed arithmetic, returning GncNumeric in both directions."""
+        """Implement mixed arithmetic, returning GncNumeric in both directions.
+
+        The fallback_operator is currently used only to derive the method
+        names. Keep it for possible later use.
+        """
         from fractions import Fraction
 
         def forward(a, b):
@@ -675,61 +679,55 @@ class GncNumeric(GnuCashCoreClass):
     __ifloordiv__ = __floordiv__
 
     # Comparisons derived from https://github.com/python/cpython/blob/3.7/Lib/fractions.py
-    def _lt(a, b):
-        return a.compare(b) == -1
+    def _richcmp(self, other, op):
+        """Helper for comparison operators, for internal use only.
 
-    def _gt(a, b):
-        return a.compare(b) == 1
+        Implement comparison between a GncNumeric instance `self`
+        and another GncNumeric instance, an int, a float or a Fraction
+        `other`. Return NotImplemented for unsupported operand types
+        or for a Fraction comparison with a native error value.
 
-    def _le(a, b):
-        return a.compare(b) in (0,-1)
-
-    def _ge(a, b):
-        return a.compare(b) in (0,1)
-
-    def _eq(a, b):
-        return a.compare(b) == 0
-
-    def _richcmp(self, other, op, fraction_op):
-        """Compare with GncNumeric, int, float or Fraction.
-
-        Use GncNumeric.compare() for native numbers and exact Fraction
-        comparison for Fraction operands. Return NotImplemented for
-        unsupported operands or a Fraction comparison with an error value.
+        `op` should be one of the six standard comparison operators.
+        The comparisons are based on GncNumeric.compare(), except for
+        Fraction operands, which are compared exactly as fractions.
         """
         from fractions import Fraction
-        if isinstance(other, GncNumeric):
-            return op(other)
-        elif isinstance(other, (int, float)):
-            return op(GncNumeric(other))
-        elif isinstance(other, Fraction):
+
+        if isinstance(other, Fraction):
             # Comparing need not fit the other value into a native
             # gnc_numeric. Error values (denominator zero) are not rational.
             if self.denom() == 0:
                 return NotImplemented
-            return fraction_op(self.to_fraction(), other)
-        else:
-            return NotImplemented
+            return op(self.to_fraction(), other)
+
+        if isinstance(other, (int, float)):
+            other = GncNumeric(other)
+
+        if isinstance(other, GncNumeric):
+            # compare() returns -1, 0 or 1 for less, equal or greater.
+            return op(self.compare(other), 0)
+
+        return NotImplemented
 
     def __lt__(a, b):
         """a < b"""
-        return a._richcmp(b, a._lt, operator.lt)
+        return a._richcmp(b, operator.lt)
 
     def __gt__(a, b):
         """a > b"""
-        return a._richcmp(b, a._gt, operator.gt)
+        return a._richcmp(b, operator.gt)
 
     def __le__(a, b):
         """a <= b"""
-        return a._richcmp(b, a._le, operator.le)
+        return a._richcmp(b, operator.le)
 
     def __ge__(a, b):
         """a >= b"""
-        return a._richcmp(b, a._ge, operator.ge)
+        return a._richcmp(b, operator.ge)
 
     def __eq__(a, b):
         """a == b"""
-        return a._richcmp(b, a._eq, operator.eq)
+        return a._richcmp(b, operator.eq)
 
     def __bool__(a):
         """a != 0"""

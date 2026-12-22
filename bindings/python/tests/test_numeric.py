@@ -176,6 +176,37 @@ class TestGncNumeric(TestCase):
                 self.assertEqual(outcome(op, fraction, num),
                                  outcome(op, converted, num))
 
+    def test_native_numeric_comparisons(self):
+        num = GncNumeric(2, 4)
+        exact = Fraction(1, 2)
+        operations = (operator.eq, operator.ne, operator.lt, operator.le,
+                      operator.gt, operator.ge)
+        # Compare with native representations of equal and unequal
+        # values. These floats are exactly representable in binary.
+        for other, expected in ((GncNumeric(1, 4), Fraction(1, 4)),
+                                (GncNumeric(1, 2), exact),
+                                (GncNumeric(3, 4), Fraction(3, 4)),
+                                (0, 0), (1, 1),
+                                (0.25, Fraction(1, 4)),
+                                (0.5, exact),
+                                (0.75, Fraction(3, 4))):
+            for op in operations:
+                with self.subTest(other=other, op=op.__name__):
+                    self.assertEqual(op(num, other), op(exact, expected))
+                    self.assertEqual(op(other, num), op(expected, exact))
+
+    def test_comparison_unsupported_operand(self):
+        num = GncNumeric(1, 2)
+        other = object()
+        self.assertIs(num.__eq__(other), NotImplemented)
+        self.assertIs(num.__lt__(other), NotImplemented)
+        self.assertNotEqual(num, other)
+        self.assertNotEqual(other, num)
+        with self.assertRaises(TypeError):
+            num < other
+        with self.assertRaises(TypeError):
+            other < num
+
     def test_fraction_comparisons(self):
         # Also compare values that cannot themselves be converted into a
         # GncNumeric, and distinguish numbers past the float precision limit.
