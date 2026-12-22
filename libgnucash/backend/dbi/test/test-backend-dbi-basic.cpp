@@ -42,6 +42,7 @@
 #include <TransLog.h>
 #include "Transaction.h"
 #include "Split.h"
+#include "gnc-lot.h"
 #include "gnc-commodity.h"
 #include "gncAddress.h"
 #include "gncCustomer.h"
@@ -474,6 +475,159 @@ test_dbi_new_store_end_releases_lock (Fixture* fixture, gconstpointer pData)
 }
 
 static void
+test_dbi_new_store_incremental_commit (Fixture* fixture, gconstpointer pData)
+{
+    const gchar* url = (const gchar*)pData;
+    if (fixture->filename)
+        url = fixture->filename;
+
+    auto book = qof_book_new ();
+    auto session = qof_session_new (book);
+
+    qof_session_begin (session, url, SESSION_NEW_OVERWRITE);
+    g_assert_cmpint (qof_session_get_error (session), ==,
+                     ERR_BACKEND_NO_ERR);
+
+    auto root = gnc_book_get_root_account (book);
+    auto table = gnc_commodity_table_get_table (book);
+    auto currency = gnc_commodity_table_lookup (
+        table, GNC_COMMODITY_NS_CURRENCY, "CAD");
+    g_assert_nonnull (currency);
+
+    auto create_account = [&] (const char* name) {
+        auto account = xaccMallocAccount (book);
+        xaccAccountSetName (account, name);
+        xaccAccountSetType (account, ACCT_TYPE_BANK);
+        xaccAccountSetCommodity (account, currency);
+        gnc_account_append_child (root, account);
+        return account;
+    };
+
+    auto account = create_account ("Test account");
+    auto counter = create_account ("Counter account");
+
+    auto txn = xaccMallocTransaction (book);
+    xaccTransBeginEdit (txn);
+    xaccTransSetCurrency (txn, currency);
+    xaccTransSetDate (txn, 1, 1, 2026);
+    xaccTransSetDescription (txn, "Original");
+
+    auto create_split = [&] (Transaction* parent, Account* acct, int amount) {
+        auto split = xaccMallocSplit (book);
+        xaccSplitSetParent (split, parent);
+        xaccSplitSetAccount (split, acct);
+        xaccSplitSetAmount (split, gnc_numeric_create (amount, 1));
+        xaccSplitSetValue (split, gnc_numeric_create (amount, 1));
+        return split;
+    };
+
+    auto first = create_split (txn, account, 7);
+    auto second = create_split (txn, counter, -7);
+    xaccTransCommitEdit (txn);
+
+    auto lot = gnc_lot_new (book);
+    gnc_lot_add_split (lot, first);
+    gnc_lot_set_title (lot, "Original lot");
+
+    auto guid = *qof_instance_get_guid (QOF_INSTANCE (txn));
+    auto first_guid = *qof_instance_get_guid (QOF_INSTANCE (first));
+
+    /* Initial full save. */
+    qof_book_mark_session_dirty (book);
+    qof_session_save (session, nullptr);
+    g_assert_cmpint (qof_session_get_error (session), ==,
+                     ERR_BACKEND_NO_ERR);
+
+    g_test_message ("Infant after initial save: "
+                    "transaction=%d, account=%d, split1=%d, split2=%d",
+                    qof_instance_get_infant (QOF_INSTANCE (txn)),
+                    qof_instance_get_infant (QOF_INSTANCE (account)),
+                    qof_instance_get_infant (QOF_INSTANCE (first)),
+                    qof_instance_get_infant (QOF_INSTANCE (second)));
+
+    /* A persisted transaction must no longer be considered new. */
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (txn)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (account)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (counter)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (first)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (second)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (lot)));
+
+    /* Edit without closing or reopening the session. */
+    xaccTransBeginEdit (txn);
+    xaccTransSetDescription (txn, "Modified");
+    xaccSplitSetMemo (first, "Modified split");
+    xaccTransCommitEdit (txn);
+
+    g_assert_cmpint (qof_session_get_error (session), ==,
+                     ERR_BACKEND_NO_ERR);
+    g_assert_cmpstr (xaccTransGetDescription (txn), ==, "Modified");
+
+    xaccAccountSetName (account, "Renamed account");
+    gnc_lot_set_title (lot, "Modified lot");
+
+    g_assert_cmpint (qof_session_get_error (session), ==,
+                     ERR_BACKEND_NO_ERR);
+
+    /* A genuinely new transaction must still be inserted. */
+    auto new_txn = xaccMallocTransaction (book);
+    g_assert_true (qof_instance_get_infant (QOF_INSTANCE (new_txn)));
+
+    xaccTransBeginEdit (new_txn);
+    xaccTransSetCurrency (new_txn, currency);
+    xaccTransSetDate (new_txn, 2, 1, 2026);
+    xaccTransSetDescription (new_txn, "New transaction");
+    auto new_first = create_split (new_txn, account, 3);
+    auto new_second = create_split (new_txn, counter, -3);
+    xaccTransCommitEdit (new_txn);
+
+    g_assert_cmpint (qof_session_get_error (session), ==,
+                     ERR_BACKEND_NO_ERR);
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (new_txn)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (new_first)));
+    g_assert_false (qof_instance_get_infant (QOF_INSTANCE (new_second)));
+
+    auto new_guid = *qof_instance_get_guid (QOF_INSTANCE (new_txn));
+
+    /* No further full save: verify incremental persistence. */
+    qof_session_end (session);
+    qof_session_destroy (session);
+
+    auto verify = qof_session_new (qof_book_new ());
+    qof_session_begin (verify, url, SESSION_READ_ONLY);
+    g_assert_cmpint (qof_session_get_error (verify), ==,
+                     ERR_BACKEND_NO_ERR);
+    qof_session_load (verify, nullptr);
+    g_assert_cmpint (qof_session_get_error (verify), ==,
+                     ERR_BACKEND_NO_ERR);
+
+    auto restored = xaccTransLookup (
+        &guid, qof_session_get_book (verify));
+    g_assert_nonnull (restored);
+    g_assert_cmpstr (xaccTransGetDescription (restored), ==, "Modified");
+
+    auto restored_first = xaccSplitLookup (
+        &first_guid, qof_session_get_book (verify));
+    g_assert_nonnull (restored_first);
+    g_assert_cmpstr (xaccSplitGetMemo (restored_first), ==, "Modified split");
+    g_assert_cmpstr (xaccAccountGetName (xaccSplitGetAccount (restored_first)),
+                     ==, "Renamed account");
+
+    auto restored_lot = xaccSplitGetLot (restored_first);
+    g_assert_nonnull (restored_lot);
+    g_assert_cmpstr (gnc_lot_get_title (restored_lot), ==, "Modified lot");
+
+    auto restored_new = xaccTransLookup (
+        &new_guid, qof_session_get_book (verify));
+    g_assert_nonnull (restored_new);
+    g_assert_cmpstr (xaccTransGetDescription (restored_new),
+                     ==, "New transaction");
+
+    qof_session_end (verify);
+    qof_session_destroy (verify);
+}
+
+static void
 test_dbi_reparent_split_keeps_slots (Fixture* fixture, gconstpointer pData)
 {
     const gchar* url = (const gchar*)pData;
@@ -814,6 +968,8 @@ create_dbi_test_suite (const char* dbm_name, const char* url)
                   test_dbi_store_and_reload, teardown);
     GNC_TEST_ADD (subsuite, "new_store_end_releases_lock", Fixture, url,
                   setup_memory, test_dbi_new_store_end_releases_lock, teardown);
+    GNC_TEST_ADD (subsuite, "new_store_incremental_commit", Fixture, url,
+                  setup_memory, test_dbi_new_store_incremental_commit, teardown);
     GNC_TEST_ADD (subsuite, "reparent_split_keeps_slots", Fixture, url,
                   setup_memory, test_dbi_reparent_split_keeps_slots, teardown);
     GNC_TEST_ADD (subsuite, "safe_save", Fixture, url, setup_memory,

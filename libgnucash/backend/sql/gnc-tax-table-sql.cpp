@@ -433,7 +433,7 @@ GncSqlTaxTableBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
     {
         op = OP_DB_UPDATE;
     }
-    is_ok = sql_be->do_db_operation(op, TT_TABLE_NAME, GNC_ID_TAXTABLE, tt,
+    is_ok = sql_be->do_instance_db_operation(op, TT_TABLE_NAME, GNC_ID_TAXTABLE, QOF_INSTANCE (tt),
                                     tt_col_table);
 
     if (is_ok)

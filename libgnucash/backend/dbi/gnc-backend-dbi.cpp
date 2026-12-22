@@ -972,15 +972,23 @@ GncDbiBackend<Type>::safe_sync (QofBook* book)
         return;
     }
 
-    sync(m_book);
-    if (check_error())
+    if (!sync_book(m_book) || check_error())
     {
         conn->rollback_transaction();
+        complete_sync(false);
         LEAVE ("Failed to create new database tables");
         return;
     }
-    conn->commit_transaction();
+    if (!conn->commit_transaction())
+    {
+        set_error(ERR_BACKEND_SERVER_ERR);
+        conn->rollback_transaction();
+        complete_sync(false);
+        LEAVE ("Failed to commit the safe save");
+        return;
+    }
     conn->table_operation (TableOpType::drop_backup);
+    complete_sync(true);
     LEAVE ("book=%p", m_book);
 }
 /* MySQL commits the transaction and all savepoints after the first CREATE
@@ -1013,14 +1021,15 @@ GncDbiBackend<DbType::DBI_MYSQL>::safe_sync (QofBook* book)
         return;
     }
 
-    sync(m_book);
-    if (check_error())
+    if (!sync_book(m_book) || check_error())
     {
         conn->table_operation (TableOpType::rollback);
+        complete_sync(false);
         LEAVE ("Failed to create new database tables");
         return;
     }
     conn->table_operation (TableOpType::drop_backup);
+    complete_sync(true);
     LEAVE ("book=%p", m_book);
 }
 /* ================================================================= */

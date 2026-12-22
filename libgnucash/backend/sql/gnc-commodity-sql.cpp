@@ -190,8 +190,8 @@ do_commit_commodity (GncSqlBackend* sql_be, QofInstance* inst,
     {
         op = OP_DB_UPDATE;
     }
-    is_ok = sql_be->do_db_operation(op, COMMODITIES_TABLE, GNC_ID_COMMODITY,
-                                    inst, col_table);
+    is_ok = sql_be->do_instance_db_operation(op, COMMODITIES_TABLE, GNC_ID_COMMODITY,
+                                    QOF_INSTANCE (inst), col_table);
 
     if (is_ok)
     {

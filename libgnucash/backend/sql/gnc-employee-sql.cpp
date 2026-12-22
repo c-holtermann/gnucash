@@ -187,7 +187,7 @@ GncSqlEmployeeBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
 
     if (is_ok)
     {
-        is_ok = sql_be->do_db_operation(op, TABLE_NAME, GNC_ID_EMPLOYEE, emp,
+        is_ok = sql_be->do_instance_db_operation(op, TABLE_NAME, GNC_ID_EMPLOYEE, QOF_INSTANCE (emp),
                                         col_table);
     }
 

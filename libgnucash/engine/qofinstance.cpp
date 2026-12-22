@@ -706,6 +706,13 @@ qof_instance_get_infant(const QofInstance *inst)
     return GET_PRIVATE(inst)->infant;
 }
 
+void
+qof_instance_mark_persisted(QofInstance *inst)
+{
+    g_return_if_fail(QOF_IS_INSTANCE(inst));
+    GET_PRIVATE(inst)->infant = FALSE;
+}
+
 gint32
 qof_instance_get_version (gconstpointer inst)
 {

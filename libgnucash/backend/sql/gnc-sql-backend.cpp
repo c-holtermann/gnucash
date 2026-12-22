@@ -474,8 +474,16 @@ GncSqlBackend::write_schedXactions()
 void
 GncSqlBackend::sync(QofBook* book)
 {
-    g_return_if_fail (book != NULL);
-    g_return_if_fail (m_conn != nullptr);
+    complete_sync(sync_book(book));
+}
+
+bool
+GncSqlBackend::sync_book(QofBook* book)
+{
+    g_return_val_if_fail (book != NULL, false);
+    g_return_val_if_fail (m_conn != nullptr, false);
+
+    m_synced_instances.clear();
 
     reset_version_info();
     ENTER ("book=%p, sql_be->book=%p", book, m_book);
@@ -487,7 +495,8 @@ GncSqlBackend::sync(QofBook* book)
 
     /* Save all contents */
     m_book = book;
-    auto is_ok = m_conn->begin_transaction();
+    const auto transaction_started = m_conn->begin_transaction();
+    auto is_ok = transaction_started;
 
     // FIXME: should write the set of commodities that are used
     // write_commodities(sql_be, book);
@@ -515,28 +524,45 @@ GncSqlBackend::sync(QofBook* book)
     if (is_ok)
     {
         for (auto entry : m_backend_registry)
-            std::get<1>(entry)->write (this);
+        {
+            if (!(is_ok = std::get<1>(entry)->write(this)))
+                break;
+        }
     }
     if (is_ok)
     {
-        is_ok = m_conn->commit_transaction();
+        is_ok = !check_error() && m_conn->commit_transaction();
     }
-    if (is_ok)
+    if (!is_ok)
     {
-        m_is_pristine_db = false;
+        if (!check_error())
+            set_error (ERR_BACKEND_SERVER_ERR);
+        if (transaction_started)
+            m_conn->rollback_transaction ();
+    }
 
-        /* Mark the session as clean -- though it shouldn't ever get
-         * marked dirty with this backend
-         */
-        qof_book_mark_session_saved(book);
-    }
-    else
-    {
-        set_error (ERR_BACKEND_SERVER_ERR);
-        m_conn->rollback_transaction ();
-    }
+    m_is_pristine_db = false;
     finish_progress();
     LEAVE ("book=%p", book);
+    return is_ok;
+}
+
+void
+GncSqlBackend::complete_sync(bool success)
+{
+    if (success)
+    {
+        for (const auto& inst : m_synced_instances)
+        {
+            if (!qof_instance_get_destroying(inst.get()))
+                qof_instance_mark_persisted(inst.get());
+        }
+    }
+
+    m_synced_instances.clear();
+
+    if (success)
+        qof_book_mark_session_saved(m_book);
 }
 
 /* ================================================================= */
@@ -879,6 +905,26 @@ GncSqlBackend::do_db_operation (E_DB_OPERATION op, const char* table_name,
     if (stmt == nullptr)
         return false;
     return (execute_nonselect_statement(stmt) != -1);
+}
+
+bool
+GncSqlBackend::do_instance_db_operation (E_DB_OPERATION op,
+                                        const char* table_name,
+                                        QofIdTypeConst obj_name,
+                                        QofInstance* inst,
+                                        const EntryVec& table)
+{
+    if (!do_db_operation(op, table_name, obj_name, inst, table))
+        return false;
+
+    if (m_is_pristine_db && op != OP_DB_DELETE &&
+        qof_instance_get_infant(inst))
+    {
+        g_object_ref(inst);
+        m_synced_instances.emplace_back(inst, g_object_unref);
+    }
+
+    return true;
 }
 
 bool

@@ -23,6 +23,7 @@
 #include <glib.h>
 
 #include <config.h>
+#include "cashobjects.h"
 #include <cstdint>
 #include <string.h>
 #include <unittest-support.h>
@@ -42,6 +43,9 @@ public:
     void session_begin(QofSession*, const char*, SessionOpenMode) override {}
     void session_end() override {}
     void safe_sync(QofBook* book) override { sync(book); }
+
+    using GncSqlBackend::sync_book;
+    using GncSqlBackend::complete_sync;
 };
 
 class GncMockSqlConnection;
@@ -119,6 +123,49 @@ public:
     bool verify() noexcept override { return true; }
     bool retry_connection(const char* msg) noexcept override { return true; }
 private:
+};
+
+class GncMockSyncConnection : public GncMockSqlConnection
+{
+public:
+    bool fail_begin = false;
+    bool fail_commit = true;
+    unsigned int commits = 0;
+    unsigned int rollbacks = 0;
+
+    bool begin_transaction () noexcept override
+    {
+        return !fail_begin;
+    }
+
+    bool commit_transaction () noexcept override
+    {
+        ++commits;
+        return !fail_commit;
+    }
+
+    bool rollback_transaction () noexcept override
+    {
+        ++rollbacks;
+        return true;
+    }
+
+    bool does_table_exist (const std::string&) const noexcept override
+    {
+        return false;
+    }
+
+    bool create_table (const std::string&, const ColVec&)
+        const noexcept override
+    {
+        return true;
+    }
+
+    bool create_index (const std::string&, const std::string&,
+                       const EntryVec&) const noexcept override
+    {
+        return true;
+    }
 };
 
 /* gnc_sql_init
@@ -332,6 +379,82 @@ test_gnc_sql_commit_edit (void)
     qof_book_destroy (book);
     delete sql_be;
 }
+static void
+test_sync_failed_commit (void)
+{
+    qof_object_initialize ();
+    cashobjects_register ();
+    auto book = qof_book_new ();
+    gnc_account_create_root (book);
+
+    auto account = gnc_book_get_root_account (book);
+    auto inst = QOF_INSTANCE (account);
+
+    auto conn = new GncMockSyncConnection;
+    auto backend = new GncMockSqlBackend {conn, book};
+
+    g_assert_true (qof_instance_get_infant (inst));
+
+    qof_book_mark_session_dirty (book);
+
+    /* Do not roll back a transaction that was never started. */
+    conn->fail_begin = true;
+    backend->sync (book);
+
+    g_assert_cmpuint (conn->commits, ==, 0);
+    g_assert_cmpuint (conn->rollbacks, ==, 0);
+    g_assert_cmpint (backend->get_error (), ==,
+                     ERR_BACKEND_SERVER_ERR);
+    g_assert_true (qof_instance_get_infant (inst));
+    g_assert_true (qof_book_session_not_saved (book));
+    g_assert_false (backend->pristine ());
+
+    conn->fail_begin = false;
+
+    /* Fail the final commit of the initial full save. */
+    backend->sync (book);
+
+    g_assert_cmpuint (conn->commits, ==, 1);
+    g_assert_cmpuint (conn->rollbacks, ==, 1);
+    g_assert_cmpint (backend->get_error (), ==,
+                     ERR_BACKEND_SERVER_ERR);
+
+    g_assert_true (qof_instance_get_infant (inst));
+    g_assert_true (qof_book_session_not_saved (book));
+    g_assert_false (backend->pristine ());
+
+    /* Simulate a successful inner commit during safe-save.
+     * Persistence must not be finalized yet.
+     */
+    conn->fail_commit = false;
+    g_assert_true (backend->sync_book (book));
+
+    g_assert_cmpuint (conn->commits, ==, 2);
+    g_assert_true (qof_instance_get_infant (inst));
+    g_assert_true (qof_book_session_not_saved (book));
+
+    /* Discard the pending persistence state after an outer failure. */
+    backend->complete_sync (false);
+
+    g_assert_true (qof_instance_get_infant (inst));
+    g_assert_true (qof_book_session_not_saved (book));
+
+    /* Retry with a successful database commit. */
+    backend->sync (book);
+
+    g_assert_cmpuint (conn->commits, ==, 3);
+    g_assert_cmpuint (conn->rollbacks, ==, 1);
+    g_assert_cmpint (backend->get_error (), ==,
+                     ERR_BACKEND_NO_ERR);
+
+    g_assert_false (qof_instance_get_infant (inst));
+    g_assert_false (qof_book_session_not_saved (book));
+    g_assert_false (backend->pristine ());
+
+    qof_book_destroy (book);
+    delete backend;
+}
+
 /* handle_and_term
 static void
 handle_and_term (QofQueryTerm* pTerm, GString* sql)// 2
@@ -852,6 +975,7 @@ test_suite_gnc_backend_sql (void)
 // GNC_TEST_ADD (suitename, "gnc sql rollback edit", Fixture, nullptr, test_gnc_sql_rollback_edit,  teardown);
 // GNC_TEST_ADD (suitename, "commit cb", Fixture, nullptr, test_commit_cb,  teardown);
     GNC_TEST_ADD_FUNC (suitename, "gnc sql commit edit", test_gnc_sql_commit_edit);
+    GNC_TEST_ADD_FUNC (suitename, "sync_failed_commit", test_sync_failed_commit);
 // GNC_TEST_ADD (suitename, "handle and term", Fixture, nullptr, test_handle_and_term,  teardown);
 // GNC_TEST_ADD (suitename, "compile query cb", Fixture, nullptr, test_compile_query_cb,  teardown);
 // GNC_TEST_ADD (suitename, "gnc sql compile query", Fixture, nullptr, test_gnc_sql_compile_query,  teardown);

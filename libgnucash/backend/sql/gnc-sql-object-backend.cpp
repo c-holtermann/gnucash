@@ -50,8 +50,8 @@ GncSqlObjectBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
     {
         op = OP_DB_UPDATE;
     }
-    is_ok = sql_be->do_db_operation(op, m_table_name.c_str(),
-                                    m_type_name.c_str(), inst, m_col_table);
+    is_ok = sql_be->do_instance_db_operation(op, m_table_name.c_str(),
+                                    m_type_name.c_str(), QOF_INSTANCE (inst), m_col_table);
 
     if (is_ok)
     {

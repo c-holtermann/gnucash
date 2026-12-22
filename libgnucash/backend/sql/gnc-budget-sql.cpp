@@ -388,7 +388,7 @@ GncSqlBudgetBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
     {
         op = OP_DB_UPDATE;
     }
-    is_ok = sql_be->do_db_operation(op, BUDGET_TABLE, GNC_ID_BUDGET, pBudget,
+    is_ok = sql_be->do_instance_db_operation(op, BUDGET_TABLE, GNC_ID_BUDGET, QOF_INSTANCE (pBudget),
                                     col_table);
 
     // Now, commit any slots and recurrence

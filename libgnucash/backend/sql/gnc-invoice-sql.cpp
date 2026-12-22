@@ -212,7 +212,7 @@ GncSqlInvoiceBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
 
     if (is_ok)
     {
-        is_ok = sql_be->do_db_operation(op, TABLE_NAME, GNC_ID_INVOICE, inst,
+        is_ok = sql_be->do_instance_db_operation(op, TABLE_NAME, GNC_ID_INVOICE, QOF_INSTANCE (inst),
                                         col_table);
     }
 

@@ -232,6 +232,13 @@ public:
      * @return true if the commodity needed to be saved.
      */
     bool save_commodity(gnc_commodity* comm) noexcept;
+
+    /** Write a QOF instance and track it during a full save. */
+    bool do_instance_db_operation (E_DB_OPERATION op,
+                                   const char* table_name,
+                                   QofIdTypeConst obj_name,
+                                   QofInstance* inst,
+                                   const EntryVec& table);
     QofBook* book() const noexcept { return m_book; }
     void set_loading(bool loading) noexcept { m_loading = loading; }
     bool pristine() const noexcept { return m_is_pristine_db; }
@@ -246,6 +253,9 @@ protected:
     bool m_is_pristine_db; /**< Are we saving to a new pristine db? */
     const char* m_time_format = nullptr; /**< Server-specific date-time string format */
     VersionVec m_versions;    /**< Version number for each table */
+    bool sync_book(QofBook* book);
+    void complete_sync(bool success);
+
 private:
     bool write_account_tree(Account*);
     bool write_accounts();
@@ -286,6 +296,7 @@ private:
     };
     ObjectBackendRegistry m_backend_registry;
     std::vector<gnc_commodity*> m_postload_commodities;
+    std::vector<std::shared_ptr<QofInstance>> m_synced_instances;
 };
 
 #endif //__GNC_SQL_BACKEND_HPP__

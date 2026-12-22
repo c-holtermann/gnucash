@@ -173,7 +173,7 @@ GncSqlSchedXactionBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
     {
         op = OP_DB_UPDATE;
     }
-    is_ok = sql_be->do_db_operation(op, SCHEDXACTION_TABLE, GNC_SX_ID, pSx,
+    is_ok = sql_be->do_instance_db_operation(op, SCHEDXACTION_TABLE, GNC_SX_ID, QOF_INSTANCE (pSx),
                                     col_table);
     guid = qof_instance_get_guid (inst);
     if (op == OP_DB_INSERT || op == OP_DB_UPDATE)

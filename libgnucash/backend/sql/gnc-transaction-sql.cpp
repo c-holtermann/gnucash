@@ -569,8 +569,8 @@ GncSqlSplitBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
         qof_instance_set_guid (inst, guid);
     }
 
-    is_ok = sql_be->do_db_operation(op, SPLIT_TABLE, GNC_ID_SPLIT,
-                                    inst, split_col_table);
+    is_ok = sql_be->do_instance_db_operation(op, SPLIT_TABLE, GNC_ID_SPLIT,
+                                    QOF_INSTANCE (inst), split_col_table);
 
     if (is_ok && !qof_instance_get_destroying (inst))
     {
@@ -620,8 +620,8 @@ GncSqlTransBackend::commit (GncSqlBackend* sql_be, QofInstance* inst)
 
     if (is_ok)
     {
-        is_ok = sql_be->do_db_operation(op, TRANSACTION_TABLE, GNC_ID_TRANS,
-                                        pTx, tx_col_table);
+        is_ok = sql_be->do_instance_db_operation(op, TRANSACTION_TABLE, GNC_ID_TRANS,
+                                        QOF_INSTANCE (pTx), tx_col_table);
         if (! is_ok)
         {
             err = "Transaction header save failed. Check trace log for SQL errors";

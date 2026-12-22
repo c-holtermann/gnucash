@@ -168,6 +168,9 @@ gboolean qof_instance_get_dirty (QofInstance *);
 
 gboolean qof_instance_get_infant(const QofInstance *inst);
 
+/** Mark an instance as persisted without changing its dirty flag. */
+void qof_instance_mark_persisted(QofInstance *inst);
+
 /**
  * \brief Wrapper for g_object_get
  */
