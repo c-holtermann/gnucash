@@ -11,7 +11,8 @@ class BookSession(TestCase):
 
 class TestBook(BookSession):
     def test_dynamic_method_metadata(self):
-        from inspect import cleandoc, signature
+        from inspect import signature
+        from gnucash.function_class import doxygen_to_python_docstring
         from gnucash.gnucash_core import GncCommodityTable, GncPriceDB
 
         book_class = type(self.book)
@@ -29,7 +30,14 @@ class TestBook(BookSession):
                 declared = getattr(book_class, f"_declared_method_{name}")
                 self.assertEqual(signature(method), signature(declared))
                 self.assertNotEqual(method._generated_signature, signature(method))
-                self.assertIn(cleandoc(method._generated_docstring), method.__doc__)
+                self.assertIn(doxygen_to_python_docstring(method._generated_docstring),
+                              method.__doc__)
+                self.assertIn("Automatically generated wrapper documentation for",
+                              method.__doc__)
+        self.assertIn("@param account", book_class._declared_method_set_root_account.__doc__)
+        self.assertIn("account: The root Account for this book.",
+                      book_class.set_root_account.__doc__)
+        self.assertNotIn("@param account", book_class.set_root_account.__doc__)
         self.assertEqual(str(signature(self.book.set_root_account)), "(account)")
         self.assertEqual(str(signature(self.book.get_table)), "()")
         self.assertIsInstance(self.book.get_table(), GncCommodityTable)

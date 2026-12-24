@@ -165,6 +165,7 @@ from urllib.parse import urlparse
 from gnucash import gnucash_core_c
 from gnucash import _sw_core_utils
 
+from gnucash.function_class import bind_gnucash_method
 from gnucash.function_class import \
      ClassFromFunctions, extract_attributes_with_prefix, \
      default_arguments_decorator, method_function_returns_instance, \
@@ -310,6 +311,7 @@ class Session(GnuCashCoreClass):
     # Declarations for the dynamically registered methods.
     # See libgnucash/engine/qofsession.h and qofsession.cpp.
 
+    @bind_gnucash_method("qof_session_begin")
     def begin(self, new_uri=None, mode=SessionOpenMode.SESSION_NORMAL_OPEN):
         """Open the backend for a book without loading its contents.
 
@@ -322,6 +324,7 @@ class Session(GnuCashCoreClass):
                 access and locking.
         """
 
+    @bind_gnucash_method("qof_session_load")
     def load(self, percentage_func=None):
         """Load the book from the opened backend.
 
@@ -333,6 +336,7 @@ class Session(GnuCashCoreClass):
                 positionally.
         """
 
+    @bind_gnucash_method("qof_session_save")
     def save(self, percentage_func=None):
         """Persist the changes in the book through its backend.
 
@@ -344,6 +348,7 @@ class Session(GnuCashCoreClass):
                 positionally.
         """
 
+    @bind_gnucash_method("qof_session_safe_save")
     def safe_save(self, percentage_func):
         """Rewrite the data store using the backend safe-save operation.
 
@@ -355,6 +360,7 @@ class Session(GnuCashCoreClass):
                 callback (message, percent), or None for no callback.
         """
 
+    @bind_gnucash_method("qof_session_end")
     def end(self):
         """Close the session and release its backend lock.
 
@@ -362,42 +368,53 @@ class Session(GnuCashCoreClass):
         session does not undo changes already committed to a database.
         """
 
+    @bind_gnucash_method("qof_session_destroy")
     def destroy(self):
         """Dispose of the native session and its resources.
 
         Do not use the session after destroying it.
         """
 
+    @bind_gnucash_method("qof_session_get_book")
     def get_book(self):
         """Return the Book associated with the session."""
 
+    @bind_gnucash_method("qof_session_get_backend")
     def get_backend(self):
         """Return the native backend associated with the session."""
 
+    @bind_gnucash_method("qof_session_get_url")
     def get_url(self):
         """Return the URI of the session data store."""
 
+    @bind_gnucash_method("qof_session_get_file_path")
     def get_file_path(self):
         """Return the backend file path, if available."""
 
+    @bind_gnucash_method("qof_session_get_error")
     def get_error(self):
         """Return the current backend error code without clearing it."""
 
+    @bind_gnucash_method("qof_session_get_error_message")
     def get_error_message(self):
         """Return the message associated with the current backend error."""
 
+    @bind_gnucash_method("qof_session_pop_error")
     def pop_error(self):
         """Retrieve and clear the current backend error code."""
 
+    @bind_gnucash_method("qof_session_ensure_all_data_loaded")
     def ensure_all_data_loaded(self):
         """Ask the backend to load any book data not yet loaded."""
 
+    @bind_gnucash_method("qof_session_events_pending")
     def events_pending(self):
         """Check for pending backend events.
 
         The current QOF implementation always returns False.
         """
 
+    @bind_gnucash_method("qof_session_process_events")
     def process_events(self):
         """Process pending backend events.
 
@@ -405,9 +422,11 @@ class Session(GnuCashCoreClass):
         False.
         """
 
+    @bind_gnucash_method("qof_session_save_in_progress")
     def save_in_progress(self):
         """Return whether a save operation is currently in progress."""
 
+    @bind_gnucash_method("qof_session_swap_data")
     def swap_data(self, other_session):
         """Exchange the books held by two sessions.
 
@@ -416,6 +435,7 @@ class Session(GnuCashCoreClass):
                 session.
         """
 
+    @bind_gnucash_method("qof_session_export")
     def export(self, real_session, percentage_func):
         """Export the source book account hierarchy to this session.
 
@@ -570,17 +590,34 @@ class Book(GnuCashCoreClass):
     get_root_account -- Returns the root level Account
     get_table -- Returns a commodity lookup table, of type GncCommodityTable
     """
+    @bind_gnucash_method("gnc_book_get_root_account")
     def get_root_account(self):
-        """Return the root account of this book."""
+        """!Return the root account of this book.
 
+        @return The root @ref Account "Account".
+        """
+
+    @bind_gnucash_method("gnc_book_set_root_account")
     def set_root_account(self, account):
-        """Set the root account of this book."""
+        """!Set the root account of this book.
 
+        @param account The root @ref Account for this book.
+        @see @ref get_root_account "get_root_account()"
+        """
+
+    @bind_gnucash_method("gnc_commodity_table_get_table")
     def get_table(self):
-        """Return the book's commodity table (GncCommodityTable)."""
+        """!Return the book's commodity table (GncCommodityTable).
 
+        @see @ref GncCommodityTable
+        """
+
+    @bind_gnucash_method("gnc_pricedb_get_db")
     def get_price_db(self):
-        """Return the book's price database (GncPriceDB)."""
+        """!Return the book's price database (GncPriceDB).
+
+        @see @ref GncPriceDB
+        """
 
     def InvoiceLookup(self, guid):
         from gnucash.gnucash_business import Invoice
@@ -1020,6 +1057,7 @@ class Transaction(GnuCashCoreClass):
     # Declarations for the dynamically registered methods.
     # See libgnucash/engine/Transaction.h and Transaction.cpp.
 
+    @bind_gnucash_method("xaccTransBeginEdit")
     def BeginEdit(self):
         """Begin editing the transaction and its splits.
 
@@ -1027,19 +1065,23 @@ class Transaction(GnuCashCoreClass):
         RollbackEdit as appropriate.
         """
 
+    @bind_gnucash_method("xaccTransCommitEdit")
     def CommitEdit(self):
         """Finish an edit of the transaction and commit at the outermost edit
         level.
         """
 
+    @bind_gnucash_method("xaccTransRollbackEdit")
     def RollbackEdit(self):
         """Revert the transaction and its splits to their state before the
         edit.
         """
 
+    @bind_gnucash_method("xaccTransIsOpen")
     def IsOpen(self):
         """Return whether the transaction has an edit in progress."""
 
+    @bind_gnucash_method("xaccTransDestroy")
     def Destroy(self):
         """Delete the transaction and its splits.
 
@@ -1047,22 +1089,26 @@ class Transaction(GnuCashCoreClass):
         Do not use the transaction after deletion.
         """
 
+    @bind_gnucash_method("xaccTransClone")
     def Clone(self):
         """Create a new transaction in the same book with copied splits and
         metadata.
         """
 
+    @bind_gnucash_method("xaccTransCloneNoKvp")
     def CloneNoKvp(self):
         """Create a copy of the transaction and splits without copying KVP
         metadata.
         """
 
+    @bind_gnucash_method("xaccTransCopyToClipBoard")
     def CopyToClipBoard(self):
         """Return a native clipboard copy of the transaction.
 
         This copy is not a regular transaction; do not dereference it as one.
         """
 
+    @bind_gnucash_method("xaccTransCopyOnto")
     def CopyOnto(self, to_trans):
         """Copy transaction data and splits onto an existing transaction.
 
@@ -1070,6 +1116,7 @@ class Transaction(GnuCashCoreClass):
             to_trans: Destination transaction; existing splits are replaced.
         """
 
+    @bind_gnucash_method("xaccTransCopyFromClipBoard")
     def CopyFromClipBoard(self, to_trans, from_acc, to_acc, no_date):
         """Copy transaction data from a clipboard transaction to a destination.
 
@@ -1080,6 +1127,7 @@ class Transaction(GnuCashCoreClass):
             no_date: If true, retain the destination posted date.
         """
 
+    @bind_gnucash_method("xaccTransEqual")
     def Equal(self, other, check_guids, check_splits, check_balances,
               assume_ordered):
         """Compare this transaction with another transaction.
@@ -1094,6 +1142,7 @@ class Transaction(GnuCashCoreClass):
                 order.
         """
 
+    @bind_gnucash_method("xaccTransOrder")
     def Order(self, other):
         """Compare transaction sort order.
 
@@ -1104,6 +1153,7 @@ class Transaction(GnuCashCoreClass):
             other: Transaction to compare.
         """
 
+    @bind_gnucash_method("xaccTransOrder_num_action")
     def Order_num_action(self, actna, other, actnb):
         """Compare transaction order with alternate number or action strings.
 
@@ -1116,12 +1166,15 @@ class Transaction(GnuCashCoreClass):
             actnb: Number/action sort string for the other transaction.
         """
 
+    @bind_gnucash_method("gncTransGetGUID")
     def GetGUID(self):
         """Return the transaction GUID."""
 
+    @bind_gnucash_method("xaccTransGetNum")
     def GetNum(self):
         """Return the transaction number string."""
 
+    @bind_gnucash_method("xaccTransSetNum")
     def SetNum(self, num):
         """Set the transaction number string.
 
@@ -1129,9 +1182,11 @@ class Transaction(GnuCashCoreClass):
             num: Number or reference string.
         """
 
+    @bind_gnucash_method("xaccTransGetDescription")
     def GetDescription(self):
         """Return the transaction description."""
 
+    @bind_gnucash_method("xaccTransSetDescription")
     def SetDescription(self, desc):
         """Set the transaction description.
 
@@ -1139,9 +1194,11 @@ class Transaction(GnuCashCoreClass):
             desc: Description text.
         """
 
+    @bind_gnucash_method("xaccTransGetNotes")
     def GetNotes(self):
         """Return the transaction notes."""
 
+    @bind_gnucash_method("xaccTransSetNotes")
     def SetNotes(self, notes):
         """Set the transaction notes.
 
@@ -1149,9 +1206,11 @@ class Transaction(GnuCashCoreClass):
             notes: Notes text.
         """
 
+    @bind_gnucash_method("xaccTransGetDocLink")
     def GetDocLink(self):
         """Return the document link associated with the transaction."""
 
+    @bind_gnucash_method("xaccTransSetDocLink")
     def SetDocLink(self, doclink):
         """Set the document link associated with the transaction.
 
@@ -1159,9 +1218,11 @@ class Transaction(GnuCashCoreClass):
             doclink: URI or path of the linked document.
         """
 
+    @bind_gnucash_method("xaccTransGetTxnType")
     def GetTxnType(self):
         """Return the business transaction type inferred from its splits."""
 
+    @bind_gnucash_method("xaccTransSetTxnType")
     def SetTxnType(self, type):
         """Store the transaction type code for compatibility with older data.
 
@@ -1170,10 +1231,12 @@ class Transaction(GnuCashCoreClass):
                 payment or link.
         """
 
+    @bind_gnucash_method("xaccTransGetIsClosingTxn")
     def GetIsClosingTxn(self):
         """Return whether this transaction is marked as a closing transaction.
         """
 
+    @bind_gnucash_method("xaccTransSetIsClosingTxn")
     def SetIsClosingTxn(self, is_closing):
         """Set or clear the closing-transaction flag.
 
@@ -1182,10 +1245,12 @@ class Transaction(GnuCashCoreClass):
                 transaction.
         """
 
+    @bind_gnucash_method("xaccTransGetReadOnly")
     def GetReadOnly(self):
         """Return the explicit read-only reason, or None if no reason is set.
         """
 
+    @bind_gnucash_method("xaccTransSetReadOnly")
     def SetReadOnly(self, reason):
         """Mark the transaction read-only.
 
@@ -1193,16 +1258,20 @@ class Transaction(GnuCashCoreClass):
             reason: Text explaining why the transaction is read-only.
         """
 
+    @bind_gnucash_method("xaccTransClearReadOnly")
     def ClearReadOnly(self):
         """Remove the explicit read-only reason."""
 
+    @bind_gnucash_method("xaccTransIsReadonlyByPostedDate")
     def IsReadonlyByPostedDate(self):
         """Return whether the posted date falls in the book read-only period.
         """
 
+    @bind_gnucash_method("xaccTransGetCurrency")
     def GetCurrency(self):
         """Return the GncCommodity used as the transaction currency."""
 
+    @bind_gnucash_method("xaccTransSetCurrency")
     def SetCurrency(self, curr):
         """Set the currency in which split values are expressed.
 
@@ -1210,25 +1279,32 @@ class Transaction(GnuCashCoreClass):
             curr: GncCommodity to use as the transaction currency.
         """
 
+    @bind_gnucash_method("xaccTransGetDate")
     def GetDate(self):
         """Return the posted date of the transaction."""
 
+    @bind_gnucash_method("xaccTransRetDatePosted")
     def RetDatePosted(self):
         """Return the posted date of the transaction."""
 
+    @bind_gnucash_method("xaccTransGetDatePostedGDate")
     def GetDatePostedGDate(self):
         """Return the posted calendar date of the transaction."""
 
+    @bind_gnucash_method("xaccTransGetDateEntered")
     def GetDateEntered(self):
         """Return the date and time the transaction was entered."""
 
+    @bind_gnucash_method("xaccTransRetDateEntered")
     def RetDateEntered(self):
         """Return the date and time the transaction was entered."""
 
+    @bind_gnucash_method("xaccTransRetDateDue")
     def RetDateDue(self):
         """Return the due date of the transaction used for business postings.
         """
 
+    @bind_gnucash_method("xaccTransSetDate")
     def SetDate(self, day, mon, year):
         """Set the posted calendar date.
 
@@ -1238,6 +1314,7 @@ class Transaction(GnuCashCoreClass):
             year: Full calendar year.
         """
 
+    @bind_gnucash_method("xaccTransSetDatePostedGDate")
     def SetDatePostedGDate(self, date):
         """Set the posted calendar date.
 
@@ -1245,6 +1322,7 @@ class Transaction(GnuCashCoreClass):
             date: Calendar date as accepted by the GDate binding.
         """
 
+    @bind_gnucash_method("xaccTransSetDatePostedSecs")
     def SetDatePostedSecs(self, time):
         """Set the posted date using the time64 binding.
 
@@ -1255,6 +1333,7 @@ class Transaction(GnuCashCoreClass):
             time: Date/time accepted by the time64 binding.
         """
 
+    @bind_gnucash_method("xaccTransSetDatePostedSecsNormalized")
     def SetDatePostedSecsNormalized(self, time):
         """Set the posted date, normalizing the time component.
 
@@ -1262,6 +1341,7 @@ class Transaction(GnuCashCoreClass):
             time: Date/time accepted by the time64 binding.
         """
 
+    @bind_gnucash_method("xaccTransSetDateEnteredSecs")
     def SetDateEnteredSecs(self, time):
         """Set when the transaction was entered.
 
@@ -1269,6 +1349,7 @@ class Transaction(GnuCashCoreClass):
             time: Entry date/time accepted by the time64 binding.
         """
 
+    @bind_gnucash_method("xaccTransSetDateDue")
     def SetDateDue(self, time):
         """Set the transaction due date for business postings.
 
@@ -1276,12 +1357,15 @@ class Transaction(GnuCashCoreClass):
             time: Due date/time accepted by the time64 binding.
         """
 
+    @bind_gnucash_method("xaccTransCountSplits")
     def CountSplits(self):
         """Return the number of splits belonging to the transaction."""
 
+    @bind_gnucash_method("xaccTransClearSplits")
     def ClearSplits(self):
         """Remove all splits from the transaction."""
 
+    @bind_gnucash_method("xaccTransGetSplit")
     def GetSplit(self, i):
         """Return a Split at the specified index, or None if absent.
 
@@ -1289,6 +1373,7 @@ class Transaction(GnuCashCoreClass):
             i: Zero-based split index.
         """
 
+    @bind_gnucash_method("xaccTransGetSplitIndex")
     def GetSplitIndex(self, split):
         """Return the index of a split in the transaction, or -1 if absent.
 
@@ -1296,9 +1381,11 @@ class Transaction(GnuCashCoreClass):
             split: Split to locate.
         """
 
+    @bind_gnucash_method("xaccTransGetSplitList")
     def GetSplitList(self):
         """Return the transaction splits as a list of Split objects."""
 
+    @bind_gnucash_method("xaccTransStillHasSplit")
     def StillHasSplit(self, split):
         """Check whether a split still belongs to the transaction.
 
@@ -1306,6 +1393,7 @@ class Transaction(GnuCashCoreClass):
             split: Split to check, including during an edit.
         """
 
+    @bind_gnucash_method("xaccTransFindSplitByAccount")
     def FindSplitByAccount(self, account):
         """Return the first Split in the specified account, or None.
 
@@ -1313,16 +1401,20 @@ class Transaction(GnuCashCoreClass):
             account: Account whose split is sought.
         """
 
+    @bind_gnucash_method("xaccTransSortSplits")
     def SortSplits(self):
         """Sort the transaction splits with debits before credits."""
 
+    @bind_gnucash_method("xaccTransGetPaymentAcctSplitList")
     def GetPaymentAcctSplitList(self):
         """Return splits belonging to accounts suitable for business payments.
         """
 
+    @bind_gnucash_method("xaccTransGetFirstPaymentAcctSplit")
     def GetFirstPaymentAcctSplit(self):
         """Return the first payment-account split, or None if absent."""
 
+    @bind_gnucash_method("xaccTransGetAPARAcctSplitList")
     def GetAPARAcctSplitList(self, strict):
         """Return splits in accounts receivable or accounts payable.
 
@@ -1331,6 +1423,7 @@ class Transaction(GnuCashCoreClass):
                 with an invoice or owner.
         """
 
+    @bind_gnucash_method("xaccTransGetFirstAPARAcctSplit")
     def GetFirstAPARAcctSplit(self, strict):
         """Return the first receivable/payable split, or None if absent.
 
@@ -1339,9 +1432,11 @@ class Transaction(GnuCashCoreClass):
                 with an invoice or owner.
         """
 
+    @bind_gnucash_method("xaccTransHasReconciledSplits")
     def HasReconciledSplits(self):
         """Return whether the transaction contains any reconciled splits."""
 
+    @bind_gnucash_method("xaccTransHasReconciledSplitsByAccount")
     def HasReconciledSplitsByAccount(self, account):
         """Check for reconciled splits in the specified account.
 
@@ -1349,6 +1444,7 @@ class Transaction(GnuCashCoreClass):
             account: Account to search.
         """
 
+    @bind_gnucash_method("xaccTransHasSplitsInState")
     def HasSplitsInState(self, state):
         """Check whether any split has the specified reconciliation state.
 
@@ -1357,6 +1453,7 @@ class Transaction(GnuCashCoreClass):
                 for cleared, n for not cleared).
         """
 
+    @bind_gnucash_method("xaccTransHasSplitsInStateByAccount")
     def HasSplitsInStateByAccount(self, state, account):
         """Check for splits in a given reconciliation state and account.
 
@@ -1366,6 +1463,7 @@ class Transaction(GnuCashCoreClass):
             account: Account to search.
         """
 
+    @bind_gnucash_method("xaccTransGetAccountValue")
     def GetAccountValue(self, account):
         """Return the sum of split values in the transaction currency as a
         GncNumeric.
@@ -1374,6 +1472,7 @@ class Transaction(GnuCashCoreClass):
             account: Account whose splits should be included.
         """
 
+    @bind_gnucash_method("xaccTransGetAccountAmount")
     def GetAccountAmount(self, account):
         """Return the sum of split amounts in the account commodity as a
         GncNumeric.
@@ -1382,6 +1481,7 @@ class Transaction(GnuCashCoreClass):
             account: Account whose splits should be included.
         """
 
+    @bind_gnucash_method("xaccTransGetAccountBalance")
     def GetAccountBalance(self, account):
         """Return the account balance following its last split in this
         transaction.
@@ -1390,6 +1490,7 @@ class Transaction(GnuCashCoreClass):
             account: Account for which to retrieve the balance.
         """
 
+    @bind_gnucash_method("xaccTransGetAccountConvRate")
     def GetAccountConvRate(self, account):
         """Return the conversion rate from transaction currency to account
         commodity.
@@ -1398,24 +1499,29 @@ class Transaction(GnuCashCoreClass):
             account: Target Account, or None to obtain a rate of one.
         """
 
+    @bind_gnucash_method("xaccTransGetImbalanceValue")
     def GetImbalanceValue(self):
         """Return the sum of split values in the transaction currency as a
         GncNumeric.
         """
 
+    @bind_gnucash_method("xaccTransGetImbalance")
     def GetImbalance(self):
         """Return commodity imbalances as a list of (GncCommodity, GncNumeric)
         pairs.
         """
 
+    @bind_gnucash_method("xaccTransIsBalanced")
     def IsBalanced(self):
         """Return whether the transaction is balanced, accounting for trading-
         account settings.
         """
 
+    @bind_gnucash_method("xaccTransUseTradingAccounts")
     def UseTradingAccounts(self):
         """Return whether the transaction uses trading accounts."""
 
+    @bind_gnucash_method("xaccTransRecordPrice")
     def RecordPrice(self, source):
         """Record prices derived from transaction splits in the book price
         database.
@@ -1425,6 +1531,7 @@ class Transaction(GnuCashCoreClass):
                 price.
         """
 
+    @bind_gnucash_method("xaccTransScrubGains")
     def ScrubGains(self, gain_acc):
         """Repair lot assignments and recompute inconsistent capital gains or
         losses.
@@ -1433,6 +1540,7 @@ class Transaction(GnuCashCoreClass):
             gain_acc: Account to use for capital gains or losses.
         """
 
+    @bind_gnucash_method("xaccTransVoid")
     def Void(self, reason):
         """Void the transaction and zero out its split amounts and values.
 
@@ -1440,23 +1548,29 @@ class Transaction(GnuCashCoreClass):
             reason: Text explaining why the transaction is voided.
         """
 
+    @bind_gnucash_method("xaccTransUnvoid")
     def Unvoid(self):
         """Restore a voided transaction to its previous state."""
 
+    @bind_gnucash_method("xaccTransGetVoidStatus")
     def GetVoidStatus(self):
         """Return whether the transaction is voided."""
 
+    @bind_gnucash_method("xaccTransGetVoidReason")
     def GetVoidReason(self):
         """Return the recorded reason for voiding the transaction."""
 
+    @bind_gnucash_method("xaccTransGetVoidTime")
     def GetVoidTime(self):
         """Return when the transaction was voided."""
 
+    @bind_gnucash_method("xaccTransReverse")
     def Reverse(self):
         """Create a new transaction reversing the amounts and values of this
         one.
         """
 
+    @bind_gnucash_method("xaccTransGetReversedBy")
     def GetReversedBy(self):
         """Return the reversing Transaction, or None if there is no linked
         reversal.
@@ -1582,10 +1696,6 @@ from gnucash.gnucash_core_c import \
 
 #Book
 Book.add_constructor_and_methods_with_prefix('qof_book_', 'new')
-Book.add_method('gnc_book_get_root_account', 'get_root_account')
-Book.add_method('gnc_book_set_root_account', 'set_root_account')
-Book.add_method('gnc_commodity_table_get_table', 'get_table')
-Book.add_method('gnc_pricedb_get_db', 'get_price_db')
 Book.add_method('qof_book_increment_and_format_counter', 'increment_and_format_counter')
 
 #Functions that return Account

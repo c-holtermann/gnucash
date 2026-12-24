@@ -92,6 +92,16 @@ class ClassFromFunctions(object):
 
     # CLASS METHODS
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        from inspect import isfunction
+
+        for name, declaration in tuple(vars(cls).items()):
+            if isfunction(declaration):
+                binding = getattr(declaration, "_gnucash_method_binding", None)
+                if binding is not None:
+                    cls.add_method(binding[0], name)
+
     @classmethod
     def add_method(cls, function_name, method_name):
         """! Add the function, method_name to this class as a method named name
@@ -118,18 +128,32 @@ class ClassFromFunctions(object):
                 **process_dict_convert_to_instance(meth_func_kargs)
             )
 
-        # A statically declared method can provide metadata for its wrapper.
+        declared_name = f"_declared_method_{method_name}"
+        declared = cls.__dict__.get(declared_name)
+        binding = getattr(declared, "_gnucash_method_binding", None)
+        if binding is not None:
+            if binding[0] != function_name:
+                raise ValueError(f"{cls.__name__}.{method_name} is already "
+                                 f"bound to {binding[0]}, not {function_name}")
+            # Prefix registration (even after result decoration) must not
+            # replace an explicitly bound method.
+            return cls.__dict__[method_name]
+
         previous = cls.__dict__.get(method_name)
-        if isinstance(previous, type(method_function)):
-            if previous.__qualname__ == f"{cls.__qualname__}.{method_name}":
-                declared_name = f"_declared_method_{method_name}"
-                if declared_name not in cls.__dict__:
-                    previous.__name__ = declared_name
-                    previous.__qualname__ = f"{cls.__qualname__}.{declared_name}"
-                    setattr(cls, declared_name, previous)
-                _apply_declared_method_metadata(method_function, previous)
-            else:
-                _preserve_method_metadata(method_function, previous)
+        binding = getattr(previous, "_gnucash_method_binding", None)
+        if binding is not None:
+            declared_function, doc, use_signature = binding
+            if declared_function != function_name:
+                raise ValueError(f"{cls.__name__}.{method_name} is declared "
+                                 f"for {declared_function}, not {function_name}")
+            if not callable(getattr(cls._module, function_name, None)):
+                raise AttributeError(f"{cls.__name__}.{method_name}: "
+                                     f"binding function {function_name} is missing")
+            previous.__name__ = declared_name
+            previous.__qualname__ = f"{cls.__qualname__}.{declared_name}"
+            setattr(cls, declared_name, previous)
+            _apply_declared_method_metadata(
+                method_function, previous, function_name, doc, use_signature)
 
         setattr(cls, method_name, method_function)
         setattr(method_function, "__name__", method_name)
@@ -245,6 +269,115 @@ class ClassFromFunctions(object):
             _preserve_method_metadata(decorated, original)
         setattr(cls, method_name, decorated)
 
+def bind_gnucash_method(function_name, *, doc=True, signature=True):
+    """Declare a native binding to be registered when the class is created."""
+    def declare(method):
+        method._gnucash_method_binding = (function_name, doc, signature)
+        return method
+    return declare
+
+
+def doxygen_to_python_docstring(docstring):
+    """Render a small subset of Doxygen markup as plain Python help text.
+
+    Only explicitly marked docstrings (starting with "!") are converted.
+    This is not a full Doxygen parser; unknown commands are retained.
+    """
+    import re
+    from inspect import cleandoc
+
+    if not docstring:
+        return docstring
+    text = cleandoc(docstring)
+    if not text.startswith("!"):
+        return text
+    text = text[1:].lstrip()
+    lines = []
+    section = None
+    in_code = False
+
+    def plain_references(line):
+        line = re.sub(
+            r'[@\\]link[ \t]+\S+[ \t]+(.+?)[ \t]+[@\\]endlink\b',
+            r'\1', line)
+        return re.sub(
+            r'[@\\]ref[ \t]+([\w:.]+(?:\(\))?)(?:[ \t]+"([^"\n]+)")?',
+            lambda m: m.group(2) or m.group(1), line)
+
+    for line in text.splitlines():
+        # Leave code and verbatim blocks alone, including their markers.
+        stripped = line.strip()
+        if stripped.startswith(("@code", "\\code", "@verbatim", "\\verbatim")):
+            in_code = True
+        elif stripped.startswith("```"):
+            in_code = not in_code
+            lines.append(line)
+            section = None
+            continue
+        if in_code:
+            lines.append(line)
+            if stripped.startswith(("@endcode", "\\endcode",
+                                    "@endverbatim", "\\endverbatim")):
+                in_code = False
+            section = None
+            continue
+
+        line = plain_references(line)
+        parameter = re.match(
+            r'^\s*[@\\]param(?:\s*\[([^\]]+)\])?\s+(\*{0,2}\w+):?\s*(.*)$',
+            line)
+        if parameter:
+            if section != "args":
+                if lines and lines[-1].strip().lower() in (
+                        "arguments:", "args:", "parameters:"):
+                    lines.pop()
+                if lines and lines[-1]:
+                    lines.append("")
+                lines.append("Args:")
+                section = "args"
+            direction, name, description = parameter.groups()
+            if direction:
+                description = f"[{direction}] {description}"
+            lines.append(f"    {name}: {description}".rstrip())
+            continue
+
+        command = re.match(r'^\s*[@\\](return|returns|see|sa|note|brief)\b\s*(.*)$',
+                           line)
+        if command:
+            kind, description = command.groups()
+            if lines and lines[-1]:
+                lines.append("")
+            if kind in ("return", "returns"):
+                lines.extend(("Returns:", f"    {description}".rstrip()))
+                section = "returns"
+            else:
+                heading = {"see": "See also: ", "sa": "See also: ",
+                           "note": "Note: ", "brief": ""}[kind]
+                lines.append(heading + description)
+                section = None
+            continue
+
+        if not stripped or stripped.startswith(("@", "\\")):
+            section = None
+        if section == "args":
+            lines.append("        " + line.strip())
+        elif section == "returns":
+            lines.append("    " + line.strip())
+        else:
+            lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _binding_docstring(declared, generated, function_name):
+    declared = doxygen_to_python_docstring(declared)
+    generated = doxygen_to_python_docstring(generated)
+    if not declared or not generated or declared == generated:
+        return declared or generated or None
+    return (declared + "\n\n"
+            f"Automatically generated wrapper documentation for {function_name}:"
+            "\n\n" + generated)
+
+
 def _merge_docstrings(first, second):
     """Combine two docstrings without repeating an appended docstring."""
     if not first or not second:
@@ -257,15 +390,18 @@ def _merge_docstrings(first, second):
         return first or None
     return "\n\n".join(doc for doc in (first, second) if doc) or None
 
-def _apply_declared_method_metadata(generated_method, declared_method):
-    """Apply declared API metadata and retain the generated wrapper metadata."""
+def _apply_declared_method_metadata(generated_method, declared_method,
+                                    function_name, doc, use_signature):
+    """Apply selected API metadata and archive the generated wrapper metadata."""
     from inspect import signature
 
     generated_method._generated_signature = signature(generated_method)
     generated_method._generated_docstring = generated_method.__doc__
-    generated_method.__signature__ = signature(declared_method)
-    generated_method.__doc__ = _merge_docstrings(
-        declared_method.__doc__, generated_method.__doc__)
+    generated_method.__signature__ = (signature(declared_method) if use_signature
+                                      else generated_method._generated_signature)
+    generated_method.__doc__ = _binding_docstring(
+        declared_method.__doc__ if doc else None,
+        generated_method._generated_docstring, function_name)
 
 
 def _preserve_method_metadata(target, source):

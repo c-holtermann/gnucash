@@ -120,9 +120,84 @@ class TestFunctionClass(TestCase):
                          SessionOpenMode.SESSION_NORMAL_OPEN)
         self.assertIn("Args:", Transaction.SetDate.__doc__)
 
-    def test_add_method_metadata(self):
-        from inspect import Parameter, cleandoc, signature
+    def test_explicit_binding_options(self):
+        from inspect import signature
+        from gnucash.function_class import bind_gnucash_method
+
+        for doc in (False, True):
+            for use_signature in (False, True):
+                with self.subTest(doc=doc, signature=use_signature):
+                    class Documented(ClassFromFunctions):
+                        _module = sys.modules[__name__]
+
+                        @bind_gnucash_method("other_function", doc=doc,
+                                             signature=use_signature)
+                        def example(self, arg=None):
+                            """Example documentation."""
+
+                    method = Documented.example
+                    declared = Documented._declared_method_example
+                    expected = (signature(declared) if use_signature
+                                else method._generated_signature)
+                    self.assertEqual(signature(method), expected)
+                    self.assertEqual("Example documentation." in method.__doc__, doc)
+
+        class Plain(ClassFromFunctions):
+            _module = sys.modules[__name__]
+
+            def example(self, arg=None):
+                """An ordinary method."""
+
+        self.assertEqual(Plain.example.__doc__, "An ordinary method.")
+        Plain.add_method("other_function", "example")
+        self.assertNotIn("_declared_method_example", vars(Plain))
+
+        from gnucash.function_class import method_function_returns_instance
+        result_wrapper = method_function_returns_instance(Documented.example,
+                                                          Documented)
+        Documented.example = result_wrapper
+        self.assertIs(Documented.add_method("other_function", "example"),
+                      result_wrapper)
+        with self.assertRaises(ValueError):
+            Documented.add_method("different_native_function", "example")
+
+        with self.assertRaises(AttributeError):
+            class Missing(ClassFromFunctions):
+                _module = sys.modules[__name__]
+
+                @bind_gnucash_method("nonexistent_binding_function")
+                def example(self):
+                    """Missing native function."""
+
+    def test_doxygen_to_python_docstring(self):
         from gnucash.function_class import (
+            _binding_docstring, doxygen_to_python_docstring,
+        )
+
+        source = """!Set the root account.
+
+        @param account The root @ref Account.
+        @param[in] flags Control flags.
+            Further detail.
+        @return See @ref Result "the result".
+        @see @ref Book::get_root_account "get_root_account"
+        """
+        expected = ("Set the root account.\n\nArgs:\n"
+                    "    account: The root Account.\n"
+                    "    flags: [in] Control flags.\n"
+                    "        Further detail.\n\nReturns:\n"
+                    "    See the result.\n\nSee also: get_root_account")
+        self.assertEqual(doxygen_to_python_docstring(source), expected)
+        self.assertEqual(doxygen_to_python_docstring("Plain @param text"),
+                         "Plain @param text")
+        self.assertEqual(_binding_docstring("Same", "Same", "func"), "Same")
+        self.assertEqual(_binding_docstring(None, "Generated", "func"), "Generated")
+        self.assertEqual(_binding_docstring("Declared", None, "func"), "Declared")
+
+    def test_add_method_metadata(self):
+        from inspect import Parameter, signature
+        from gnucash.function_class import (
+            bind_gnucash_method, doxygen_to_python_docstring,
             method_function_returns_instance,
             method_function_returns_instance_list,
         )
@@ -130,12 +205,12 @@ class TestFunctionClass(TestCase):
         class Documented(ClassFromFunctions):
             _module = sys.modules[__name__]
 
+            @bind_gnucash_method("other_function")
             def example(self, arg=None):
                 """Example documentation."""
 
-        declared = Documented.example
+        declared = Documented._declared_method_example
         declared_signature = signature(declared)
-        Documented.add_method("other_function", "example")
         self.assertIs(Documented._declared_method_example, declared)
         self.assertEqual(declared.__name__, "_declared_method_example")
         self.assertEqual(declared.__qualname__,
@@ -153,7 +228,10 @@ class TestFunctionClass(TestCase):
         self.assertEqual(declared.__doc__, "Example documentation.")
         wrapper_doc = Documented.example.__doc__
         self.assertEqual(wrapper_doc,
-                         declared.__doc__ + "\n\n" + cleandoc(generated_docstring))
+                         declared.__doc__ + "\n\n"
+                         "Automatically generated wrapper documentation for "
+                         "other_function:\n\n" +
+                         doxygen_to_python_docstring(generated_docstring))
 
         instance = Instance()
         wrapped = Documented(instance=instance)
@@ -161,7 +239,8 @@ class TestFunctionClass(TestCase):
         self.assertEqual(wrapped.example(42), (instance, 42))
 
         # A repeated registration retains the original declaration and metadata.
-        Documented.add_method("other_function", "example")
+        method = Documented.example
+        self.assertIs(Documented.add_method("other_function", "example"), method)
         self.assertIs(Documented._declared_method_example, declared)
         self.assertEqual(Documented.example.__doc__, wrapper_doc)
         self.assertEqual(signature(Documented.example), declared_signature)
