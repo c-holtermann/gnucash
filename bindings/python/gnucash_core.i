@@ -302,10 +302,9 @@ static const GncGUID * gncEntryGetGUID(GncEntry *x);
 
 %include <gnc-lot.h>
 
-%inline %{
-static const GncGUID * gncLotGetGUID(GNCLot *x)
-{ return gnc_lot_get_guid(x); }
-%}
+/* Experimental direct QOF binding. */
+const GncGUID *qof_instance_get_guid(const void *inst);
+
 
 //core business includes
 %include <gncOwner.h>

@@ -1084,7 +1084,7 @@ GncCommodityNamespace.get_commodity_list = \
 
 # GncLot
 GncLot.add_constructor_and_methods_with_prefix('gnc_lot_', 'new')
-GncLot.add_method('gncLotGetGUID', 'GetGUID')
+GncLot.add_method('qof_instance_get_guid', 'GetGUID')
 
 gnclot_dict =   {
                     'get_account' : Account,
