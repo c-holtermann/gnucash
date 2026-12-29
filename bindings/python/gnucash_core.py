@@ -165,7 +165,7 @@ from urllib.parse import urlparse
 from gnucash import gnucash_core_c
 from gnucash import _sw_core_utils
 
-from gnucash.function_class import bind_gnucash_method
+from gnucash.function_class import bind_gnucash_method, doxygen_docstring
 from gnucash.function_class import \
      ClassFromFunctions, extract_attributes_with_prefix, \
      default_arguments_decorator, method_function_returns_instance, \
@@ -571,30 +571,34 @@ class Session(GnuCashCoreClass):
             return return_value
         return new_function
 
+@doxygen_docstring
 class Book(GnuCashCoreClass):
-    """A Book encapsulates all of the GnuCash data, it is the place where
-    all GnuCash entities (Transaction, Split, Vendor, Invoice...), are
-    stored. You'll notice that all of the constructors for those entities
-    need a book to be associated with.
+    """!Container for the entities belonging to one GnuCash book.
 
-    The most common way to get a book is through the book property in the
-    Session class, that is, create a session that connects to some storage,
-    such as through 'my_session = Session('file:my_books.xac')', and access
-    the book via the book property, 'my_session.book'
+    Accounts, transactions, splits, commodities and business objects belong
+    to a book. Pass the appropriate book when creating these entities.
 
-    If you would like to create a Book without any backing storage, call the
-    Book constructor without any parameters, 'Book()'. You can later merge
-    such a book into a book with actual store by using merge_init.
+    Obtain a book from an open @ref python::gnucash_core::Session "Session"
+    using its book property or get_book() method. A session manages access
+    to the backing store. Alternatively, Book() allocates a new in-memory
+    book via the native constructor. Book(instance=existing_book) wraps
+    an existing native book or Book without allocating a new one.
 
-    Methods of interest
-    get_root_account -- Returns the root level Account
-    get_table -- Returns a commodity lookup table, of type GncCommodityTable
+    @note The wrapper does not itself open, save or close a backing store.
+    Objects obtained from a session must not be used after that session
+    has destroyed their native book.
+    @see @ref python::gnucash_core::Session "Session"
+    @see @ref ::qof_book_new() "qof_book_new() (native C API)"
     """
     @bind_gnucash_method("gnc_book_get_root_account")
     def get_root_account(self):
         """!Return the root account of this book.
 
-        @return The root @ref Account "Account".
+        The native getter can create a root account when none exists and the
+        book is not shutting down.
+        @return The root @ref python::gnucash_core::Account "Account", or None if unavailable.
+        @see @ref python::gnucash_core::Book::set_root_account() "set_root_account()"
+        @see @ref ::gnc_book_get_root_account() "gnc_book_get_root_account() (native C API)"
         """
 
     @bind_gnucash_method("gnc_book_set_root_account")
@@ -602,6 +606,9 @@ class Book(GnuCashCoreClass):
         """!Set the root account of this book.
 
         @param account The root @ref python::gnucash_core::Account "Account" for this book.
+            It must belong to this book; do not pass None.
+        @warning Replacing the root destroys the old root account. Do not retain
+            references to objects destroyed during that operation.
         @see @ref python::gnucash_core::Book::get_root_account() "get_root_account()"
         @see @ref ::gnc_book_set_root_account() "gnc_book_set_root_account() (native C API)"
         """
@@ -610,98 +617,386 @@ class Book(GnuCashCoreClass):
     def get_table(self):
         """!Return the book's commodity table (GncCommodityTable).
 
-        @see @ref GncCommodityTable
+        @return The @ref python::gnucash_core::GncCommodityTable "GncCommodityTable" for this book, or None if unavailable.
+            The table belongs to the book.
+        @see @c gnc_commodity_table_get_table() (native C/SWIG API)
         """
 
     @bind_gnucash_method("gnc_pricedb_get_db")
     def get_price_db(self):
         """!Return the book's price database (GncPriceDB).
 
-        @see @ref GncPriceDB
+        @return The @ref python::gnucash_core::GncPriceDB "GncPriceDB" for this book, or None if unavailable.
+            The database belongs to the book.
+        @see @c gnc_pricedb_get_db() (native C/SWIG API)
         """
 
+    @bind_gnucash_method("qof_book_new", signature=False)
+    def new(self, *meth_func_args, **meth_func_kargs):
+        """!The automatically imported native book constructor.
+
+        @warning This existing instance method forwards the current book to
+            qof_book_new(), which takes no arguments; it is not a usable
+            instance-method constructor. Use Book() instead.
+        @see @ref ::qof_book_new() "qof_book_new() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_backend")
+    def get_backend(self):
+        """!Return the backend pointer associated with this book.
+
+        @return The native QofBackend handle exposed through SWIG, or None if no
+            backend is associated with the book.
+        @note This is a low-level handle, not a Session or a storage URI.
+        @see @ref python::gnucash_core::Book::set_backend() "set_backend()"
+        @see @c qof_book_get_backend() (native C/SWIG API)
+        """
+
+    @bind_gnucash_method("qof_book_set_backend")
+    def set_backend(self, backend):
+        """!Assign a native backend pointer to this book.
+
+        @param backend A native QofBackend handle (use a positional argument).
+        @warning This only assigns the pointer; it does not open or close a
+            backend, manage its ownership or establish a session. Use Session
+            for normal access to a backing store.
+        @see @ref python::gnucash_core::Book::get_backend() "get_backend()"
+        @see @c qof_book_set_backend() (native C/SWIG API)
+        """
+
+    @bind_gnucash_method("qof_book_shutting_down")
+    def shutting_down(self):
+        """!Return whether this book is being shut down.
+
+        @return True if the native book is shutting down, otherwise False.
+        @see @ref ::qof_book_shutting_down() "qof_book_shutting_down() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_session_not_saved")
+    def session_not_saved(self):
+        """!Return whether a non-empty book has unsaved session changes.
+
+        @return True if the book is non-empty and its session-dirty flag is set.
+        @note SQL backends normally write commits immediately; file backends
+            may defer writing until the book is saved. This is the native flag,
+            not an independent check of storage durability.
+        @see @ref ::qof_book_session_not_saved() "qof_book_session_not_saved() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_use_trading_accounts")
+    def use_trading_accounts(self):
+        """!Return whether the book uses trading accounts.
+
+        @return True when the trading-accounts option is enabled, otherwise False.
+        @see @ref ::qof_book_use_trading_accounts() "qof_book_use_trading_accounts() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_use_split_action_for_num_field")
+    def use_split_action_for_num_field(self):
+        """!Return which field this book uses as the Num field.
+
+        @return True for the split action field, False for the transaction number field.
+        @see @ref ::qof_book_use_split_action_for_num_field() "qof_book_use_split_action_for_num_field() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_uses_autoreadonly")
+    def uses_autoreadonly(self):
+        """!Return whether automatic read-only transactions are enabled.
+
+        @return True if the configured number of auto-read-only days is nonzero.
+        @see @ref python::gnucash_core::Book::get_num_days_autoreadonly() "get_num_days_autoreadonly()"
+        @see @ref python::gnucash_core::Book::get_autoreadonly_gdate() "get_autoreadonly_gdate()"
+        @see @ref ::qof_book_uses_autoreadonly() "qof_book_uses_autoreadonly() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_num_days_autoreadonly")
+    def get_num_days_autoreadonly(self):
+        """!Return the configured auto-read-only age in days.
+
+        @return The integer number of days; zero disables automatic read-only.
+        @see @ref python::gnucash_core::Book::uses_autoreadonly() "uses_autoreadonly()"
+        @see @ref python::gnucash_core::Book::get_autoreadonly_gdate() "get_autoreadonly_gdate()"
+        @see @ref ::qof_book_get_num_days_autoreadonly() "qof_book_get_num_days_autoreadonly() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_reset_num_days_autoreadonly_cache")
+    def reset_num_days_autoreadonly_cache(self):
+        """!Invalidate the cached auto-read-only day count.
+
+        The next getter reads the book option again. This does not change
+        the configured number of days.
+        @see @ref python::gnucash_core::Book::get_num_days_autoreadonly() "get_num_days_autoreadonly()"
+        @see @ref ::qof_book_reset_num_days_autoreadonly_cache() "qof_book_reset_num_days_autoreadonly_cache() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_autoreadonly_gdate")
+    def get_autoreadonly_gdate(self):
+        """!Return the date threshold for automatic read-only transactions.
+
+        Transactions posted before today minus the configured positive number
+        of days are considered read-only by this rule.
+        @return The GDate result as exposed by SWIG, or None if the number of
+            days is not positive.
+        @note The native result is newly allocated. The Python representation
+            and ownership are determined by the SWIG typemaps.
+        @see @ref python::gnucash_core::Book::get_num_days_autoreadonly() "get_num_days_autoreadonly()"
+        @see @ref ::qof_book_get_autoreadonly_gdate() "qof_book_get_autoreadonly_gdate() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_set_default_invoice_report")
+    def set_default_invoice_report(self, guid, name):
+        """!Set the default report used to print invoices.
+
+        @param guid Encoded report GUID string (not a GUID wrapper object).
+        @param name The report name as a string.
+        @note Updates the stored book option and marks the book dirty when the
+            combined value changes. Neither argument should be None.
+        @see @ref python::gnucash_core::Book::get_default_invoice_report_guid() "get_default_invoice_report_guid()"
+        @see @ref python::gnucash_core::Book::get_default_invoice_report_name() "get_default_invoice_report_name()"
+        @see @ref ::qof_book_set_default_invoice_report() "qof_book_set_default_invoice_report() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_default_invoice_report_guid")
+    def get_default_invoice_report_guid(self):
+        """!Return the default invoice report GUID.
+
+        @return The encoded GUID string, or None if the stored report setting
+            is absent or does not contain a valid-length GUID component.
+        @see @ref python::gnucash_core::Book::set_default_invoice_report() "set_default_invoice_report()"
+        @see @ref ::qof_book_get_default_invoice_report_guid() "qof_book_get_default_invoice_report_guid() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_default_invoice_report_name")
+    def get_default_invoice_report_name(self):
+        """!Return the default invoice report name.
+
+        @return The stored report name string (possibly empty), or None if the
+            setting is absent or its GUID component has the wrong length.
+        @see @ref python::gnucash_core::Book::set_default_invoice_report() "set_default_invoice_report()"
+        @see @ref ::qof_book_get_default_invoice_report_name() "qof_book_get_default_invoice_report_name() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_get_default_invoice_report_timeout")
+    def get_default_invoice_report_timeout(self):
+        """!Return the configured default invoice report selection timeout.
+
+        @return The stored timeout as a floating-point number, or zero when unset.
+        @see @ref ::qof_book_get_default_invoice_report_timeout() "qof_book_get_default_invoice_report_timeout() (native C API)"
+        """
+
+    @bind_gnucash_method("qof_book_increment_and_format_counter")
+    def increment_and_format_counter(self, counter_name):
+        """!Advance a named book counter and return its formatted value.
+
+        @param counter_name The non-empty name of the counter to increment.
+        @return The new counter value as a formatted string, or None on error.
+        @warning This changes the stored counter and marks the book dirty. An
+            error while formatting can occur after the increment has been saved.
+            Do not use this method just to inspect the current counter.
+        @see @ref ::qof_book_increment_and_format_counter() "qof_book_increment_and_format_counter() (native C API)"
+        """
+
+    @doxygen_docstring
     def InvoiceLookup(self, guid):
+        """!Look up an Invoice by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the invoice.
+        @return The matching @ref python::gnucash_business::Invoice "Invoice", or None if not found.
+        @see @c gncInvoiceLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Invoice
         return self.do_lookup_create_oo_instance(
             gncInvoiceLookup, Invoice, guid.get_instance() )
 
+    @doxygen_docstring
     def EntryLookup(self, guid):
+        """!Look up an Entry by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the entry.
+        @return The matching @ref python::gnucash_business::Entry "Entry", or None if not found.
+        @see @c gncEntryLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Entry
         return self.do_lookup_create_oo_instance(
             gncEntryLookup, Entry, guid.get_instance() )
 
+    @doxygen_docstring
     def CustomerLookup(self, guid):
+        """!Look up a Customer by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the customer.
+        @return The matching @ref python::gnucash_business::Customer "Customer", or None if not found.
+        @see @c gncCustomerLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Customer
         return self.do_lookup_create_oo_instance(
             gncCustomerLookup, Customer, guid.get_instance())
 
+    @doxygen_docstring
     def JobLookup(self, guid):
+        """!Look up a Job by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the job.
+        @return The matching @ref python::gnucash_business::Job "Job", or None if not found.
+        @see @c gncJobLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Job
         return self.do_lookup_create_oo_instance(
             gncJobLookup, Job, guid.get_instance() )
 
+    @doxygen_docstring
     def VendorLookup(self, guid):
+        """!Look up a Vendor by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the vendor.
+        @return The matching @ref python::gnucash_business::Vendor "Vendor", or None if not found.
+        @see @c gncVendorLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Vendor
         return self.do_lookup_create_oo_instance(
             gncVendorLookup, Vendor, guid.get_instance() )
 
+    @doxygen_docstring
     def EmployeeLookup(self, guid):
+        """!Look up an Employee by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the employee.
+        @return The matching @ref python::gnucash_business::Employee "Employee", or None if not found.
+        @see @c gncEmployeeLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Employee
         return self.do_lookup_create_oo_instance(
             gncEmployeeLookup, Employee, guid.get_instance() )
 
+    @doxygen_docstring
     def TaxTableLookup(self, guid):
+        """!Look up a TaxTable by GUID in this book.
+
+        @param guid The @ref python::gnucash_core::GUID "GUID" identifying the taxtable.
+        @return The matching @ref python::gnucash_business::TaxTable "TaxTable", or None if not found.
+        @see @c gncTaxTableLookup() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import TaxTable
         return self.do_lookup_create_oo_instance(
             gncTaxTableLookup, TaxTable, guid.get_instance() )
 
+    @doxygen_docstring
     def TaxTableLookupByName(self, name):
+        """!Look up a tax table by name in this book.
+
+        @param name The tax table name as a string.
+        @return The matching @ref python::gnucash_business::TaxTable "TaxTable", or None if not found.
+        @see @ref python::gnucash_core::Book::TaxTableLookup() "TaxTableLookup()"
+        @see @c gncTaxTableLookupByName() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import TaxTable
         return self.do_lookup_create_oo_instance(
             gncTaxTableLookupByName, TaxTable, name)
 
+    @doxygen_docstring
     def TaxTableGetTables(self):
+        """!Return the tax tables exposed by the native table-list function.
+
+        @return A list of @ref python::gnucash_business::TaxTable "TaxTable" wrappers for entries returned by
+            the native function.
+        @see @c gncTaxTableGetTables() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import TaxTable
         return [ TaxTable(instance=item) for item in gncTaxTableGetTables(self.instance) ]
 
+    @doxygen_docstring
     def BillLookupByID(self, id):
+        """!Look up a Bill by its business ID in this book.
+
+        @param id The bill ID as a string, not an object GUID.
+        @return The matching @ref python::gnucash_business::Bill "Bill", or None if not found.
+        @see @c gnc_search_bill_on_id() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Bill
         return self.do_lookup_create_oo_instance(
             gnc_search_bill_on_id, Bill, id)
 
+    @doxygen_docstring
     def InvoiceLookupByID(self, id):
+        """!Look up an Invoice by its business ID in this book.
+
+        @param id The invoice ID as a string, not an object GUID.
+        @return The matching @ref python::gnucash_business::Invoice "Invoice", or None if not found.
+        @see @c gnc_search_invoice_on_id() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Invoice
         return self.do_lookup_create_oo_instance(
             gnc_search_invoice_on_id, Invoice, id)
 
+    @doxygen_docstring
     def CustomerLookupByID(self, id):
+        """!Look up a Customer by its business ID in this book.
+
+        @param id The customer ID as a string, not an object GUID.
+        @return The matching @ref python::gnucash_business::Customer "Customer", or None if not found.
+        @see @c gnc_search_customer_on_id() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Customer
         return self.do_lookup_create_oo_instance(
             gnc_search_customer_on_id, Customer, id)
 
+    @doxygen_docstring
     def VendorLookupByID(self, id):
+        """!Look up a Vendor by its business ID in this book.
+
+        @param id The vendor ID as a string, not an object GUID.
+        @return The matching @ref python::gnucash_business::Vendor "Vendor", or None if not found.
+        @see @c gnc_search_vendor_on_id() (native C/SWIG API)
+        """
         from gnucash.gnucash_business import Vendor
         return self.do_lookup_create_oo_instance(
             gnc_search_vendor_on_id, Vendor, id)
 
+    @doxygen_docstring
     def InvoiceNextID(self, customer):
-      ''' Return the next invoice ID.
-      '''
+      """!Request the next invoice ID for the specified customer.
+
+      @param customer The @ref python::gnucash_business::Customer "Customer" whose end owner is passed to
+          the native invoice ID function.
+      @return The next ID returned by the native function.
+      @warning This is an ID allocation operation, not a read-only lookup.
+      @see @c gncInvoiceNextID() (native C/SWIG API)
+      """
       from gnucash.gnucash_core_c import gncInvoiceNextID
       return gncInvoiceNextID(self.get_instance(),customer.GetEndOwner().get_instance()[1])
 
+    @doxygen_docstring
     def BillNextID(self, vendor):
-      ''' Return the next Bill ID. '''
+      """!Request the next bill ID for the specified vendor.
+
+      @param vendor The @ref python::gnucash_business::Vendor "Vendor" whose end owner is passed to
+          the native invoice ID function.
+      @return The next ID returned by the native function.
+      @warning This is an ID allocation operation, not a read-only lookup.
+      @see @c gncInvoiceNextID() (native C/SWIG API)
+      """
       from gnucash.gnucash_core_c import gncInvoiceNextID
       return gncInvoiceNextID(self.get_instance(),vendor.GetEndOwner().get_instance()[1])
 
+    @doxygen_docstring
     def CustomerNextID(self):
-      ''' Return the next Customer ID. '''
+      """!Request the next customer ID for this book.
+
+      @return The next ID returned by the native function.
+      @warning This is an ID allocation operation, not a read-only lookup.
+      @see @c gncCustomerNextID() (native C/SWIG API)
+      """
       from gnucash.gnucash_core_c import gncCustomerNextID
       return gncCustomerNextID(self.get_instance())
 
+    @doxygen_docstring
     def VendorNextID(self):
-      ''' Return the next Vendor ID. '''
+      """!Request the next vendor ID for this book.
+
+      @return The next ID returned by the native function.
+      @warning This is an ID allocation operation, not a read-only lookup.
+      @see @c gncVendorNextID() (native C/SWIG API)
+      """
       from gnucash.gnucash_core_c import gncVendorNextID
       return gncVendorNextID(self.get_instance())
 

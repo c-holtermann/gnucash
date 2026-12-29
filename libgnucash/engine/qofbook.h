@@ -189,10 +189,13 @@ gboolean qof_book_empty(const QofBook *book);
 /** Returns flag indicating whether this book uses trading accounts */
 gboolean qof_book_use_trading_accounts (const QofBook *book);
 
+/** Invalidate the cached auto-read-only day count without changing the option.
+ * The next call to qof_book_get_num_days_autoreadonly() reads the option again.
+ */
 void qof_book_reset_num_days_autoreadonly_cache (QofBook *book);
 
 /** Returns TRUE if the auto-read-only feature should be used, otherwise
- * FALSE. This is just a wrapper on qof_book_get_num_days_autoreadonly() == 0. */
+ * FALSE. This is just a wrapper on qof_book_get_num_days_autoreadonly() != 0. */
 gboolean qof_book_uses_autoreadonly (const QofBook *book);
 
 /** Returns the number of days for auto-read-only transactions. If zero,
