@@ -601,8 +601,9 @@ class Book(GnuCashCoreClass):
     def set_root_account(self, account):
         """!Set the root account of this book.
 
-        @param account The root @ref Account for this book.
-        @see @ref get_root_account "get_root_account()"
+        @param account The root @ref python::gnucash_core::Account "Account" for this book.
+        @see @ref python::gnucash_core::Book::get_root_account() "get_root_account()"
+        @see @ref ::gnc_book_set_root_account() "gnc_book_set_root_account() (native C API)"
         """
 
     @bind_gnucash_method("gnc_commodity_table_get_table")
