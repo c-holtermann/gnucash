@@ -244,8 +244,28 @@ typedef enum
     gunichar gnc_get_account_separator (void);
     void gnc_set_account_separator (const gchar *separator);
 
+    /** Return the root account of a book.
+     *
+     *  If the book has no root account, one is created unless the book
+     *  is shutting down.
+     *
+     *  @param book The book whose root account is requested.
+     *  @return The root account, or NULL if book is NULL or has no root
+     *          account while shutting down.
+     */
     /*@ dependent @*/
     Account *gnc_book_get_root_account(QofBook *book);
+
+    /** Set the root account of a book.
+     *
+     *  The replacement account is detached from its current parent, if any.
+     *  If root is already the book's root account, nothing changes.
+     *
+     *  @param book The book whose root account is to be replaced.
+     *  @param root The non-NULL replacement account, belonging to book.
+     *  @warning Replacing an existing root account destroys the old root
+     *           account.
+     */
     void gnc_book_set_root_account(QofBook *book, Account *root);
 
     /** @deprecated */
