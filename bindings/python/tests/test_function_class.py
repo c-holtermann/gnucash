@@ -202,6 +202,96 @@ class TestFunctionClass(TestCase):
             f"{separator}\n\nGenerated",
         )
 
+    def test_doxygen_additional_sections(self):
+        from gnucash.function_class import doxygen_to_python_docstring
+
+        source = r"""!@brief Short description.
+        @details Additional details with @b emphasis and @p value.
+        @param[out] result The @ref Result "result object".
+            @ref Result "Further detail".
+        @return A status code.
+            More about the status.
+        @retval 0 Success.
+        @retval -1 Failure.
+            Further failure details.
+        @exception ValueError Invalid input.
+        \throws RuntimeError Backend failure.
+            Further exception details.
+        @note A note.
+        @warning A warning.
+        @attention Be careful.
+        @deprecated Use @c replacement instead.
+        @todo Document more.
+        @par Ownership
+        The caller owns the value.
+        @see @link ::native_function() Native function @endlink
+        @unknown Retain this command.
+        """
+        expected = (
+            "Short description.\n\n"
+            "Additional details with emphasis and value.\n\n"
+            "Args:\n    result: [out] The result object.\n"
+            "        Further detail.\n\n"
+            "Returns:\n    A status code.\n    More about the status.\n\n"
+            "Return values:\n    0: Success.\n    -1: Failure.\n"
+            "        Further failure details.\n\n"
+            "Raises:\n    ValueError: Invalid input.\n"
+            "    RuntimeError: Backend failure.\n"
+            "        Further exception details.\n\n"
+            "Note: A note.\n\nWarning: A warning.\n\n"
+            "Attention: Be careful.\n\nDeprecated: Use replacement instead.\n\n"
+            "TODO: Document more.\n\nOwnership:\nThe caller owns the value.\n\n"
+            "See also: Native function\n@unknown Retain this command."
+        )
+        self.assertEqual(doxygen_to_python_docstring(source), expected)
+
+    def test_doxygen_literal_code_and_references(self):
+        from gnucash.function_class import doxygen_to_python_docstring
+
+        source = r"""!Example using @ref python::gnucash_core::Book "Book".
+        @code{.py}
+        if book:
+            print("@param value")
+            # @endverbatim is not a closing code marker.
+        @endcode
+        \verbatim
+        @warning literal
+        \endverbatim
+        ```python
+        @param value
+        ```
+        ~~~text
+        @return literal
+        ~~~
+        Inline `@ref NotALink` and @code @param literal @endcode.
+        @see @ref ::native_function() "native function"
+        """
+        expected = (
+            "Example using Book.\n\n"
+            "    if book:\n        print(\"@param value\")\n"
+            "        # @endverbatim is not a closing code marker.\n\n"
+            "    @warning literal\n\n"
+            "```python\n@param value\n```\n"
+            "~~~text\n@return literal\n~~~\n"
+            "Inline `@ref NotALink` and @param literal.\n\n"
+            "See also: native function"
+        )
+        self.assertEqual(doxygen_to_python_docstring(source), expected)
+
+    def test_doxygen_unknown_commands_do_not_continue_sections(self):
+        from gnucash.function_class import doxygen_to_python_docstring
+
+        source = """!Description.
+        @param value The value.
+        @unknown @b explanation
+        Unrelated text.
+        """
+        self.assertEqual(doxygen_to_python_docstring(source),
+                         "Description.\n\nArgs:\n    value: The value.\n"
+                         "@unknown explanation\nUnrelated text.")
+        self.assertEqual(doxygen_to_python_docstring("@warning plain text"),
+                         "@warning plain text")
+
     def test_add_method_metadata(self):
         from inspect import Parameter, signature
         from gnucash.function_class import (

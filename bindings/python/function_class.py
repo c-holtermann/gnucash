@@ -294,79 +294,137 @@ def doxygen_to_python_docstring(docstring):
     text = text[1:].lstrip()
     lines = []
     section = None
-    in_code = False
+    code_end = None
+    fence = None
 
     def plain_references(line):
-        line = re.sub(
-            r'[@\\]link[ \t]+\S+[ \t]+(.+?)[ \t]+[@\\]endlink\b',
-            r'\1', line)
+        # Match literal code spans first and leave their contents untouched.
+        # For references with labels, retain the label rather than the target.
         return re.sub(
-            r'[@\\]ref[ \t]+([\w:.]+(?:\(\))?)(?:[ \t]+"([^"\n]+)")?',
-            lambda m: m.group(2) or m.group(1), line)
+            r'(?P<literal>`+[^`]+`+)'
+            r'|[@\\](?P<code_kind>code|verbatim)(?:\{[^}]*\})?[ \t]+'
+            r'(?P<code_text>.+?)[ \t]+[@\\]end(?P=code_kind)\b'
+            r'|[@\\]link[ \t]+\S+[ \t]+(?P<link_text>.+?)[ \t]+[@\\]endlink\b'
+            r'|[@\\]ref[ \t]+(?P<target>[\w:.]+(?:\(\))?)'
+            r'(?:[ \t]+"(?P<label>[^"\n]+)")?'
+            r'|[@\\](?:a|b|c|e|em|p)[ \t]+(?P<word>\S+)',
+            lambda m: (m.group("literal") or m.group("code_text") or
+                       m.group("link_text") or m.group("label") or
+                       m.group("target") or m.group("word")), line)
+
+    def blank_line():
+        if lines and lines[-1]:
+            lines.append("")
+
+    # These commands take a value/type followed by its description.
+    item_sections = {"retval": "Return values:", "exception": "Raises:",
+                     "throw": "Raises:", "throws": "Raises:"}
+    headings = {"see": "See also: ", "sa": "See also: ", "note": "Note: ",
+                "warning": "Warning: ", "attention": "Attention: ",
+                "deprecated": "Deprecated: ", "todo": "TODO: ",
+                "remark": "Remark: ", "remarks": "Remark: ",
+                "since": "Since: ", "pre": "Precondition: ",
+                "post": "Postcondition: ", "invariant": "Invariant: ",
+                "brief": "", "details": ""}
 
     for line in text.splitlines():
-        # Leave code and verbatim blocks alone, including their markers.
         stripped = line.strip()
-        if stripped.startswith(("@code", "\\code", "@verbatim", "\\verbatim")):
-            in_code = True
-        elif stripped.startswith("```"):
-            in_code = not in_code
+        # Convert the delimiters of Doxygen code/verbatim blocks to ordinary
+        # indentation, but never interpret commands inside their contents.
+        if code_end is not None:
+            if re.fullmatch(r'[@\\]' + code_end, stripped):
+                code_end = None
+                blank_line()
+            else:
+                lines.append("    " + line if line else "")
+            continue
+        # Preserve Markdown fenced blocks (including their delimiters).
+        marker = re.match(r'^(`{3,}|~{3,})', stripped)
+        if fence is not None:
+            lines.append(line)
+            if (marker and marker.group(1)[0] == fence[0] and
+                    len(marker.group(1)) >= len(fence) and
+                    stripped == marker.group(1)):
+                fence = None
+            continue
+        if marker:
+            fence = marker.group(1)
             lines.append(line)
             section = None
             continue
-        if in_code:
-            lines.append(line)
-            if stripped.startswith(("@endcode", "\\endcode",
-                                    "@endverbatim", "\\endverbatim")):
-                in_code = False
+        code = re.fullmatch(r'[@\\](code)(?:\{[^}]*\})?|[@\\](verbatim)',
+                            stripped)
+        if code:
+            code_end = "end" + (code.group(1) or code.group(2))
+            blank_line()
             section = None
             continue
 
-        line = plain_references(line)
         parameter = re.match(
             r'^\s*[@\\]param(?:\s*\[([^\]]+)\])?\s+(\*{0,2}\w+):?\s*(.*)$',
             line)
         if parameter:
-            if section != "args":
+            if section != "Args:":
                 if lines and lines[-1].strip().lower() in (
                         "arguments:", "args:", "parameters:"):
                     lines.pop()
-                if lines and lines[-1]:
-                    lines.append("")
+                blank_line()
                 lines.append("Args:")
-                section = "args"
+                section = "Args:"
             direction, name, description = parameter.groups()
             if direction:
                 description = f"[{direction}] {description}"
-            lines.append(f"    {name}: {description}".rstrip())
+            lines.append(f"    {name}: {plain_references(description)}".rstrip())
             continue
 
-        command = re.match(r'^\s*[@\\](return|returns|see|sa|note|brief)\b\s*(.*)$',
-                           line)
+        # Recognize block commands before translating inline markup so a
+        # reference at the start of a continuation line does not end a section.
+        command = re.match(r'^\s*[@\\](\w+)\b\s*(.*)$', line)
         if command:
             kind, description = command.groups()
-            if lines and lines[-1]:
-                lines.append("")
-            if kind in ("return", "returns"):
-                lines.extend(("Returns:", f"    {description}".rstrip()))
-                section = "returns"
-            else:
-                heading = {"see": "See also: ", "sa": "See also: ",
-                           "note": "Note: ", "brief": ""}[kind]
-                lines.append(heading + description)
+            if kind in item_sections:
+                item = re.match(r'^(\S+)\s*(.*)$', description)
+                if item:
+                    heading = item_sections[kind]
+                    if section != heading:
+                        blank_line()
+                        lines.append(heading)
+                        section = heading
+                    name, detail = item.groups()
+                    lines.append(f"    {name}: {plain_references(detail)}".rstrip())
+                    continue
+            elif kind in ("return", "returns"):
+                if section != "Returns:":
+                    blank_line()
+                    lines.append("Returns:")
+                    section = "Returns:"
+                if description:
+                    lines.append("    " + plain_references(description))
+                continue
+            elif kind in headings or kind == "par":
+                blank_line()
+                description = plain_references(description)
+                if kind == "par":
+                    if description:
+                        lines.append(description.rstrip(":") + ":")
+                else:
+                    lines.append((headings[kind] + description).rstrip())
                 section = None
-            continue
+                continue
 
-        if not stripped or stripped.startswith(("@", "\\")):
+        rendered = plain_references(line)
+        if not stripped or (command and
+                            (command.group(1) not in ("a", "b", "c", "e", "em",
+                                                      "p", "ref", "link") or
+                             rendered == line)):
             section = None
-        if section == "args":
-            lines.append("        " + line.strip())
-        elif section == "returns":
-            lines.append("    " + line.strip())
+        if section in ("Args:", "Return values:", "Raises:"):
+            lines.append("        " + rendered.strip())
+        elif section == "Returns:":
+            lines.append("    " + rendered.strip())
         else:
-            lines.append(line)
+            lines.append(rendered)
     return "\n".join(lines).strip()
-
 
 def _binding_docstring(declared, generated, function_name):
     declared = doxygen_to_python_docstring(declared)
