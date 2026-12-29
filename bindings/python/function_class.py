@@ -142,7 +142,7 @@ class ClassFromFunctions(object):
         previous = cls.__dict__.get(method_name)
         binding = getattr(previous, "_gnucash_method_binding", None)
         if binding is not None:
-            declared_function, doc, use_signature = binding
+            declared_function, doc, use_signature, translate_docstring = binding
             if declared_function != function_name:
                 raise ValueError(f"{cls.__name__}.{method_name} is declared "
                                  f"for {declared_function}, not {function_name}")
@@ -153,7 +153,8 @@ class ClassFromFunctions(object):
             previous.__qualname__ = f"{cls.__qualname__}.{declared_name}"
             setattr(cls, declared_name, previous)
             _apply_declared_method_metadata(
-                method_function, previous, function_name, doc, use_signature)
+                method_function, previous, function_name, doc, use_signature,
+                translate_docstring)
 
         setattr(cls, method_name, method_function)
         setattr(method_function, "__name__", method_name)
@@ -269,12 +270,31 @@ class ClassFromFunctions(object):
             _preserve_method_metadata(decorated, original)
         setattr(cls, method_name, decorated)
 
-def bind_gnucash_method(function_name, *, doc=True, signature=True):
-    """Declare a native binding to be registered when the class is created."""
+def bind_gnucash_method(function_name, *, doc=True, signature=True,
+                        translate_docstring=True):
+    """Declare a native binding to be registered when the class is created.
+
+    Select independently whether to use the declared docstring, signature,
+    and Doxygen-to-Python docstring translation. The last option applies to
+    both the declared and generated docstrings; original metadata is archived.
+    """
     def declare(method):
-        method._gnucash_method_binding = (function_name, doc, signature)
+        method._gnucash_method_binding = (function_name, doc, signature,
+                                         translate_docstring)
         return method
     return declare
+
+
+def doxygen_docstring(obj):
+    """Translate the docstring of a directly implemented method or class.
+
+    Preserve the original in _doxygen_docstring. For classmethod or
+    staticmethod, apply this decorator to the function before that decorator.
+    """
+    if "_doxygen_docstring" not in vars(obj):
+        obj._doxygen_docstring = obj.__doc__
+        obj.__doc__ = doxygen_to_python_docstring(obj.__doc__)
+    return obj
 
 
 def doxygen_to_python_docstring(docstring):
@@ -426,9 +446,15 @@ def doxygen_to_python_docstring(docstring):
             lines.append(rendered)
     return "\n".join(lines).strip()
 
-def _binding_docstring(declared, generated, function_name):
-    declared = doxygen_to_python_docstring(declared)
-    generated = doxygen_to_python_docstring(generated)
+def _binding_docstring(declared, generated, function_name, translate_docstring=True):
+    if translate_docstring:
+        declared = doxygen_to_python_docstring(declared)
+        generated = doxygen_to_python_docstring(generated)
+    else:
+        from inspect import cleandoc
+
+        declared = cleandoc(declared) if declared else declared
+        generated = cleandoc(generated) if generated else generated
     if not declared or not generated or declared == generated:
         return declared or generated or None
     separator = "-" * 72
@@ -450,7 +476,8 @@ def _merge_docstrings(first, second):
     return "\n\n".join(doc for doc in (first, second) if doc) or None
 
 def _apply_declared_method_metadata(generated_method, declared_method,
-                                    function_name, doc, use_signature):
+                                    function_name, doc, use_signature,
+                                    translate_docstring):
     """Apply selected API metadata and archive the generated wrapper metadata."""
     from inspect import signature
 
@@ -458,15 +485,18 @@ def _apply_declared_method_metadata(generated_method, declared_method,
     generated_method._generated_docstring = generated_method.__doc__
     generated_method.__signature__ = (signature(declared_method) if use_signature
                                       else generated_method._generated_signature)
+    declared_docstring = getattr(declared_method, "_doxygen_docstring",
+                                 declared_method.__doc__)
     generated_method.__doc__ = _binding_docstring(
-        declared_method.__doc__ if doc else None,
-        generated_method._generated_docstring, function_name)
+        declared_docstring if doc else None,
+        generated_method._generated_docstring, function_name, translate_docstring)
 
 
 def _preserve_method_metadata(target, source):
     """Preserve effective and generated metadata when wrapping a method."""
     target.__doc__ = _merge_docstrings(source.__doc__, target.__doc__)
-    for name in ("__signature__", "_generated_signature", "_generated_docstring"):
+    for name in ("__signature__", "_generated_signature", "_generated_docstring",
+                 "_doxygen_docstring"):
         if hasattr(source, name):
             setattr(target, name, getattr(source, name))
 

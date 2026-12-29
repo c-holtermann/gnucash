@@ -169,6 +169,95 @@ class TestFunctionClass(TestCase):
                 def example(self):
                     """Missing native function."""
 
+    def test_direct_doxygen_docstrings(self):
+        from inspect import signature
+        from gnucash.function_class import doxygen_docstring
+
+        @doxygen_docstring
+        class Documented:
+            """!A class.
+
+            @note Class detail.
+            """
+
+            @doxygen_docstring
+            def example(self, value):
+                """!Example.
+
+                @param value A value.
+                @return The value.
+                """
+                return value
+
+            @staticmethod
+            @doxygen_docstring
+            def static_example():
+                """!@return A value."""
+                return 42
+
+        class Subclass(Documented):
+            """!A subclass."""
+
+        self.assertIn("@note", Documented._doxygen_docstring)
+        self.assertEqual(Documented.__doc__, "A class.\n\nNote: Class detail.")
+        self.assertIn("@param value", Documented.example._doxygen_docstring)
+        self.assertEqual(Documented.example.__doc__,
+                         "Example.\n\nArgs:\n    value: A value.\n\nReturns:\n    The value.")
+        self.assertEqual(Documented().example(42), 42)
+        self.assertEqual(str(signature(Documented.example)), "(self, value)")
+        self.assertEqual(Documented.static_example.__doc__, "Returns:\n    A value.")
+        self.assertEqual(Documented.static_example(), 42)
+        original = Documented.example._doxygen_docstring
+        self.assertIs(doxygen_docstring(Documented.example), Documented.example)
+        self.assertEqual(Documented.example._doxygen_docstring, original)
+        self.assertEqual(doxygen_docstring(Subclass).__doc__, "A subclass.")
+        self.assertEqual(Subclass._doxygen_docstring, "!A subclass.")
+
+    def test_dynamic_optional_doxygen_translation(self):
+        from inspect import cleandoc, signature
+        from gnucash.function_class import bind_gnucash_method, doxygen_docstring
+
+        for doc in (True, False):
+            for translate in (True, False):
+                with self.subTest(doc=doc, translate=translate):
+                    class Documented(ClassFromFunctions):
+                        _module = sys.modules[__name__]
+
+                        @bind_gnucash_method("other_function", doc=doc,
+                                             translate_docstring=translate)
+                        def example(self, arg=None):
+                            """!Example.
+
+                            @param arg The argument.
+                            """
+
+                    method = Documented.example
+                    declared = Documented._declared_method_example
+                    self.assertIn("@param arg", declared.__doc__)
+                    self.assertIn("@param self", method._generated_docstring)
+                    self.assertEqual("@param arg" in method.__doc__, doc and not translate)
+                    self.assertEqual("arg: The argument." in method.__doc__, doc and translate)
+                    self.assertEqual("@param self" in method.__doc__, not translate)
+                    self.assertEqual(signature(method), signature(declared))
+                    instance = Instance()
+                    self.assertEqual(Documented(instance=instance).example(42), (instance, 42))
+                    self.assertEqual(method.__doc__.splitlines().count("-" * 72),
+                                     2 if doc else 0)
+
+        class Stacked(ClassFromFunctions):
+            _module = sys.modules[__name__]
+
+            @bind_gnucash_method("other_function", translate_docstring=False)
+            @doxygen_docstring
+            def example(self, arg=None):
+                """!Example.
+
+                @param arg The argument.
+                """
+
+        self.assertIn(cleandoc(Stacked._declared_method_example._doxygen_docstring),
+                      Stacked.example.__doc__)
+
     def test_doxygen_to_python_docstring(self):
         from gnucash.function_class import (
             _binding_docstring, doxygen_to_python_docstring,
