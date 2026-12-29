@@ -193,6 +193,14 @@ class TestFunctionClass(TestCase):
         self.assertEqual(_binding_docstring("Same", "Same", "func"), "Same")
         self.assertEqual(_binding_docstring(None, "Generated", "func"), "Generated")
         self.assertEqual(_binding_docstring("Declared", None, "func"), "Declared")
+        self.assertIsNone(_binding_docstring(None, None, "func"))
+        separator = "-" * 72
+        self.assertEqual(
+            _binding_docstring("Declared", "Generated", "func"),
+            f"Declared\n\n{separator}\n"
+            "Automatically generated wrapper documentation for func:\n"
+            f"{separator}\n\nGenerated",
+        )
 
     def test_add_method_metadata(self):
         from inspect import Parameter, signature
@@ -227,10 +235,11 @@ class TestFunctionClass(TestCase):
         self.assertNotEqual(generated_signature, declared_signature)
         self.assertEqual(declared.__doc__, "Example documentation.")
         wrapper_doc = Documented.example.__doc__
+        separator = "-" * 72
         self.assertEqual(wrapper_doc,
-                         declared.__doc__ + "\n\n"
+                         declared.__doc__ + f"\n\n{separator}\n"
                          "Automatically generated wrapper documentation for "
-                         "other_function:\n\n" +
+                         f"other_function:\n{separator}\n\n" +
                          doxygen_to_python_docstring(generated_docstring))
 
         instance = Instance()

@@ -373,9 +373,10 @@ def _binding_docstring(declared, generated, function_name):
     generated = doxygen_to_python_docstring(generated)
     if not declared or not generated or declared == generated:
         return declared or generated or None
-    return (declared + "\n\n"
-            f"Automatically generated wrapper documentation for {function_name}:"
-            "\n\n" + generated)
+    separator = "-" * 72
+    return (f"{declared}\n\n{separator}\n"
+            f"Automatically generated wrapper documentation for {function_name}:\n"
+            f"{separator}\n\n{generated}")
 
 
 def _merge_docstrings(first, second):

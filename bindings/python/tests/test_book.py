@@ -34,6 +34,7 @@ class TestBook(BookSession):
                               method.__doc__)
                 self.assertIn("Automatically generated wrapper documentation for",
                               method.__doc__)
+                self.assertEqual(method.__doc__.splitlines().count("-" * 72), 2)
         self.assertIn("@param account", book_class._declared_method_set_root_account.__doc__)
         self.assertIn("account: The root Account for this book.",
                       book_class.set_root_account.__doc__)
