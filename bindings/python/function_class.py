@@ -142,11 +142,12 @@ class ClassFromFunctions(object):
         previous = cls.__dict__.get(method_name)
         binding = getattr(previous, "_gnucash_method_binding", None)
         if binding is not None:
-            declared_function, doc, use_signature, translate_docstring = binding
+            (declared_function, doc, use_signature, translate_docstring,
+             required) = binding
             if declared_function != function_name:
                 raise ValueError(f"{cls.__name__}.{method_name} is declared "
                                  f"for {declared_function}, not {function_name}")
-            if not callable(getattr(cls._module, function_name, None)):
+            if required and not callable(getattr(cls._module, function_name, None)):
                 raise AttributeError(f"{cls.__name__}.{method_name}: "
                                      f"binding function {function_name} is missing")
             previous.__name__ = declared_name
@@ -271,16 +272,18 @@ class ClassFromFunctions(object):
         setattr(cls, method_name, decorated)
 
 def bind_gnucash_method(function_name, *, doc=True, signature=True,
-                        translate_docstring=True):
+                        translate_docstring=True, required=True):
     """Declare a native binding to be registered when the class is created.
 
     Select independently whether to use the declared docstring, signature,
     and Doxygen-to-Python docstring translation. The last option applies to
     both the declared and generated docstrings; original metadata is archived.
+    With required=False, register the documented wrapper even when its native
+    function is unavailable; lookup is deferred until the method is called.
     """
     def declare(method):
         method._gnucash_method_binding = (function_name, doc, signature,
-                                         translate_docstring)
+                                         translate_docstring, required)
         return method
     return declare
 

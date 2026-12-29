@@ -784,7 +784,7 @@ class Book(GnuCashCoreClass):
         @see @ref ::qof_book_get_default_invoice_report_timeout() "qof_book_get_default_invoice_report_timeout() (native C API)"
         """
 
-    @bind_gnucash_method("qof_book_increment_and_format_counter")
+    @bind_gnucash_method("qof_book_increment_and_format_counter", required=False)
     def increment_and_format_counter(self, counter_name):
         """!Advance a named book counter and return its formatted value.
 
@@ -793,6 +793,8 @@ class Book(GnuCashCoreClass):
         @warning This changes the stored counter and marks the book dirty. An
             error while formatting can occur after the increment has been saved.
             Do not use this method just to inspect the current counter.
+        @exception AttributeError If the native function is not exported by SWIG.
+            The existing Python wrapper is retained even in such builds.
         @see @ref ::qof_book_increment_and_format_counter() "qof_book_increment_and_format_counter() (native C API)"
         """
 

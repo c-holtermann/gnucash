@@ -169,6 +169,33 @@ class TestFunctionClass(TestCase):
                 def example(self):
                     """Missing native function."""
 
+    def test_optional_native_binding(self):
+        from inspect import signature
+        from types import SimpleNamespace
+        from gnucash.function_class import bind_gnucash_method
+
+        native = SimpleNamespace()
+
+        class Documented(ClassFromFunctions):
+            _module = native
+
+            @bind_gnucash_method("missing_function", required=False)
+            def example(self, value):
+                """Example with an optional native function."""
+
+        method = Documented.example
+        self.assertIn("Example with an optional native function.", method.__doc__)
+        self.assertEqual(str(signature(method)), "(self, value)")
+        self.assertIs(Documented.add_method("missing_function", "example"), method)
+        instance = Instance()
+        obj = Documented(instance=instance)
+        with self.assertRaises(AttributeError):
+            obj.example(42)
+
+        # Optional bindings work normally when the native function is present.
+        native.missing_function = lambda raw, value: (raw, value)
+        self.assertEqual(obj.example(42), (instance, 42))
+
     def test_direct_doxygen_docstrings(self):
         from inspect import signature
         from gnucash.function_class import doxygen_docstring

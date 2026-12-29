@@ -47,7 +47,6 @@ class TestBook(BookSession):
     def test_markclosed(self):
         self.ses.end()
 
-class TestBookDocumentation(TestCase):
     def test_book_docstring_coverage(self):
         from inspect import signature
         from gnucash import Book
@@ -97,6 +96,7 @@ class TestBookDocumentation(TestCase):
         self.assertEqual(str(signature(Book.set_backend)), "(self, backend)")
         self.assertEqual(str(signature(Book.set_default_invoice_report)), "(self, guid, name)")
         self.assertEqual(str(signature(Book.increment_and_format_counter)), "(self, counter_name)")
+        self.assertIn("AttributeError", Book.increment_and_format_counter.__doc__)
         # Do not advertise a new signature or call the unusable prefix-imported
         # constructor as an instance method. Its original behavior is unchanged.
         self.assertEqual(signature(Book.new), Book.new._generated_signature)
